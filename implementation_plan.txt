@@ -1,0 +1,110 @@
+VENMO CASH-OUT QUEUING MODEL: IMPLEMENTATION PLAN
+SYS 3062 Discrete Event Simulation, Queuing Lab Project
+Written November 30, 2026. Companion to code_architecture.md; terms follow jargon.txt.
+
+Files are written in dependency order: each one after everything it imports.
+Each phase ends with a checkpoint (a test or run), so a mistake is caught in
+the phase that made it rather than in the final results.
+
+
+PHASE 0: SPECIFICATION (before any code)
+----------------------------------------
+
+ 1. Settle the three open decisions in code_architecture.md, Section 11:
+      - Q1(iii) population (reviews started by t_end, or completed transfers only)
+      - Q1(iv) handling of transfers still in their window at t_end
+      - the ach_gate tie rule (approval at t <= t_rel catches the release)
+ 2. Write the test conditions (project item ii): the six tests in
+    code_architecture.md, Section 7, stated in prose.
+ 3. Write AGENT.md (project item iii). If coding tools will write the code,
+    they need AGENT.md and code_architecture.md before they start.
+
+
+PHASE 1: FOUNDATION (no SimPy yet)
+----------------------------------
+
+ 4. Conda-forge environment (venmo_sim): numpy, simpy, pandas, pyarrow, scipy,
+    pytest. Confirm it builds on Windows and on Rivanna; export it to
+    environment.yml with versions pinned.
+ 5. venmo_sim/table.py      TransferTable, codes, allocate, check_invariants
+ 6. venmo_sim/config.py     every default with its A-number; build_combination;
+                            validate
+ 7. venmo_sim/calendar.py   rate_table, banking_day, receipt_day,
+                            release_calendar, settlement_time
+ 8. venmo_sim/derived.py    decision_rates, upgrade_multiplier,
+                            lognormal_params, offered_load, staffing (c_m)
+
+    CHECKPOINT: write test_calendar_and_parameters (tests/test_components.py).
+    The calendar holds the trickiest logic (holiday and receipt_day rules),
+    so it is tested before anything is built on top of it.
+
+
+PHASE 2: INPUTS AND DECISIONS
+-----------------------------
+
+ 9. venmo_sim/rng.py        streams and SeedSequence tree
+10. venmo_sim/arrivals.py   NHPP arrivals; every per-transfer draw at birth
+11. venmo_sim/routing.py    R1-R5 and group_of
+
+    CHECKPOINT: write test_routers (tests/test_components.py). Check by hand
+    that arrivals.generate produces about the expected volume per hour.
+
+
+PHASE 3: THE MODEL
+------------------
+
+12. venmo_sim/eventlog.py   written before the model, so the model can log
+                            from its first run
+13. venmo_sim/model.py      ReviewPool, ACHGate, source, transfer
+14. venmo_sim/week.py       simulate, run_model, status_at
+
+    CHECKPOINTS, in this order:
+      a. test_extreme_and_trace (tests/test_conditions.py), starting with the
+         hand-built deterministic trace: the most direct check that the model
+         follows the diagram, with the event log to show where it diverges.
+      b. test_conservation and test_review_benchmark (tests/test_model.py):
+         conservation, Erlang C, Little's law.
+      c. Time one full-week run: expect about 10 minutes and about 5 GB.
+         If memory is far off, fix it now.
+
+
+PHASE 4: OUTPUTS
+----------------
+
+15. venmo_sim/metrics.py    one function per metric, using the Phase 0
+                            decisions
+16. venmo_sim/io.py         JSON study loading, Parquet writing, config_hash
+
+    CHECKPOINT: write test_reproducibility (tests/test_conditions.py), which
+    needs config_hash. Recompute a few metrics by hand from a small saved
+    table.
+
+
+PHASE 5: EXPERIMENT PIPELINE
+----------------------------
+
+17. studies/smoke.json, then venmo_sim/experiment.py. Run the smoke study end
+    to end locally: first without workers, then with --workers 2.
+18. venmo_sim/analysis.py   confidence intervals and paired differences,
+                            checked on the smoke results
+19. slurm/main.sbatch       submit smoke.json as one job, then a small array
+20. studies/main.json       pilot of about 10 replications, then choose R
+                            with replications_needed
+21. studies/sensitivity_*.json, once the main results exist
+
+
+PHASE 6: DOCUMENTATION
+----------------------
+
+22. README.md, written last, once the commands it describes actually work.
+
+
+ORDERING PRINCIPLES
+-------------------
+
+- Each module is tested before anything that depends on it is written.
+- The calendar and the deterministic trace come early because they cover the
+  parts most likely to be subtly wrong: the holiday and receipt_day rules, and
+  the order of events.
+- experiment.py and Slurm wait until a single replication is verified, so no
+  compute hours are spent running a bug.

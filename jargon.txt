@@ -1,0 +1,298 @@
+VENMO CASH-OUT QUEUING MODEL: PROJECT JARGON
+SYS 3062 Discrete Event Simulation, Queuing Lab Project
+Created November 30, 2026
+
+Defines the terms used in system_assumptions_v3, research_questions_and_metrics,
+and the simulation code. When applicable, there is a note regarding what the term replaces/redefines.
+
+
+1. EXPERIMENT STRUCTURE
+-----------------------
+
+design_regime
+    Whether standard arrivals pass through the 1-hour window. Two values:
+    window (today's system) and no_window.
+    Replaces: "design", "system design".
+
+transfer_regime
+    The arrival rates, calendar, and staffing that apply to the
+    simulated_week. Two values: regular and holiday.
+    Replaces: "regime"; "regular week" and "holiday week" when they mean
+    the regime.
+
+combination
+    One (design_regime, transfer_regime) pair. There are four.
+    Replaces: "scenario".
+
+replication
+    One simulated_week of one combination, run with seed index r.
+    Replication r uses the same seeds in all four combinations.
+
+run
+    One replication. It begins at t_start and ends at t_end.
+
+t_start
+    The run's start: Friday, e.g. 17:00 ET, with an empty system.
+    Replaces: "t0" in A32 (t0 now belongs to request_time).
+
+t_end
+    The run's end: the same clock time on the following Friday.
+
+simulated_week
+    The 168 hours from t_start to t_end.
+
+placeholder
+    A parameter whose evidence_basis is Unknown. Its default value is used
+    unless a sensitivity_run changes it.
+
+sensitivity_run
+    A set of replications in which one or more placeholders are changed
+    from their defaults.
+
+
+2. TRANSFERS, CLASSES, GROUPS
+-----------------------------
+
+transfer
+    One cash-out: the unit that moves through the simulation.
+    Note: "request" means only the act of creating a transfer.
+
+request_time (t0)
+    The moment a transfer arrives. It starts the transfer's clock: it is
+    t0 for that transfer's record. It never changes, including for
+    upgrades.
+    Replaces: "arrival time", "original request".
+
+class
+    standard or instant, as a property a transfer has at a given moment.
+    It changes only when the transfer is upgraded.
+      original_class   the class at request_time
+      current_class    the class now
+
+standard_arrival
+    Any transfer whose original_class is standard, whatever its
+    window_outcome.
+
+native_instant
+    A transfer whose original_class is instant.
+
+upgrade
+    A standard_arrival that switched to instant during the window. The
+    same word names the event and the transfer.
+
+group
+    The category every transfer is reported under, fixed once its window
+    ends. Three values:
+      instant     native_instant transfers plus upgrades
+      standard    standard_arrivals that were neither cancelled nor
+                  upgraded
+      cancelled   standard_arrivals cancelled in the window
+    Note: the cancelled group is always empty in the no_window
+    design_regime. An unqualified "standard transfer" or "instant
+    transfer" means a member of that group.
+
+
+3. OUTCOMES AND STATUS
+----------------------
+
+window_outcome
+    What happened to a standard_arrival in the window: cancel, upgrade,
+    or continue (no decision within 1 h). Undefined in the no_window
+    design_regime.
+
+funds_available (t_final)
+    The moment the user receives the money: the end of instant_push for
+    the instant group; settlement plus posting_delay for the standard
+    group. This is t_final, where the transfer's clock stops.
+    time_to_funds = t_final - t0. Cancelled transfers never reach t_final.
+
+completed
+    funds_available before the run ends (t_final <= t_end).
+
+in_system
+    Neither cancelled nor completed at t_end.
+    Replaces: "still in the system", "not completed", "unfinished",
+    "cut off".
+
+exit
+    The end of a transfer's path: cancelled or completed.
+
+
+4. STATIONS AND ROUTING
+-----------------------
+
+window
+    The 1-hour cancel/upgrade period for standard_arrivals. Exists only
+    in the window design_regime.
+
+review
+    Both review stages together: automated_screen, then manual_review if
+    the transfer is flagged.
+    Note: always write manual_review for the second stage alone.
+
+automated_screen
+    The first review stage: a pure_delay of about 1 s.
+
+flagged
+    Sent on to manual_review, with probability q.
+
+manual_review
+    The second review stage: c_m reviewers with non-preemptive
+    instant-first priority.
+
+instant_queue, standard_queue
+    The two queues at manual_review. The instant_queue includes upgrades.
+
+instant_push
+    The card-network delay that ends an instant-group transfer.
+
+ach_gate
+    Where approved standard-group transfers wait for the next release.
+    Replaces: "ACH batch gate".
+
+release
+    A time at which Venmo sends an ACH file; every transfer waiting at
+    the ach_gate leaves.
+
+release_calendar
+    Each transfer_regime's list of release times.
+
+receipt_day
+    The 03:00-02:59 ET period a release belongs to.
+
+banking_day
+    A weekday that is not the_holiday.
+
+settlement
+    08:30 ET on the next banking_day after the release's receipt_day.
+
+posting_delay
+    The receiving bank's short random delay after settlement.
+
+router
+    A decision point in the diagram (R1-R5).
+
+pure_delay
+    A station with unlimited servers: time passes, but no transfer ever
+    queues.
+
+
+5. TIME AND CALENDAR
+--------------------
+
+time_to_funds
+    t_final - t0. Upgrades are timed from their original standard
+    request.
+
+manual_review_wait
+    Time spent in the instant_queue or standard_queue before a reviewer
+    starts. Excludes the review itself.
+    Note: "wait" means time in a queue; "delay" means time at a
+    pure_delay.
+
+hour_of_week
+    The index of the hourly rate tables.
+
+the_holiday
+    The Monday bank holiday in the holiday transfer_regime. Not the same
+    as the holiday transfer_regime, which is the whole simulated_week.
+
+pre_holiday_surge
+    t_start through Sunday 23:59 in the holiday transfer_regime, when
+    arrival rates are multiplied by m_H.
+
+elevated_upgrade_period
+    Arrivals whose upgrade_multiplier is k_U: Friday 17:00 through Sunday
+    23:59, or through Monday 23:59 in the holiday transfer_regime.
+    Note: not the same as "weekend" (Saturday and Sunday), which A22 uses
+    for settlement.
+
+
+6. ARRIVALS AND WINDOW BEHAVIOR
+-------------------------------
+
+arrival_rate
+    Transfers per hour for one class in a given hour_of_week.
+
+rate_table
+    All arrival_rates for a transfer_regime.
+
+share
+    The fraction of an hour's standard_arrivals that cancel (or upgrade)
+    within the 1-hour window.
+    Note: share is the outcome fraction; decision_rate is the clock that
+    produces it.
+
+decision_rate
+    The rate of the exponential cancel or upgrade clock, fixed by the
+    transfer's arrival hour.
+
+base_share
+    The regular-week average shares: 2% cancel and 3% upgrade.
+
+upgrade_multiplier
+    u(day, hour), which scales the base upgrade share. k_U is its value
+    in the elevated_upgrade_period.
+
+
+7. STAFFING
+-----------
+
+offered_load
+    a(h): how many reviewers would be busy in hour h if staff were
+    unlimited.
+
+offered_load_ratio
+    Peak a(h) divided by c_m, fixed at 1.2 for each transfer_regime.
+    Not a utilization.
+
+utilization
+    The fraction of reviewers busy. Always at most 1.
+
+peak_hour
+    The hour with the largest a(h) in a transfer_regime.
+
+
+8. ECONOMICS
+------------
+
+cost
+    Venmo's per-transfer expense: $0.20 per instant-group transfer and
+    $0.0035 per standard-group transfer.
+
+revenue
+    $5.00 per completed instant-group transfer.
+
+profit
+    Instant revenue minus instant cost. Standard cost is not subtracted.
+
+booked_at_completion
+    Cost and revenue count only for completed transfers. The cancelled
+    group books neither.
+
+
+9. OUTPUT AND STATISTICS
+------------------------
+
+metric
+    A quantity in research_questions_and_metrics, computed once per
+    replication.
+
+spread
+    The standard deviation of time_to_funds across transfers within one
+    replication (Q1 v-vi).
+
+crn
+    Common random numbers: the same seeds in every combination for a
+    given replication.
+
+stream
+    A separate random-number generator for each random input.
+
+truncation_bias
+    The downward bias in time_to_funds caused by excluding transfers
+    in_system at t_end.
+
+evidence_basis
+    One of five labels on each assumption: Documented, Industry,
+    Inference, Unknown, Design choice.

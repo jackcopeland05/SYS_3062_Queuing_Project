@@ -1,0 +1,369 @@
+VENMO CASH-OUT QUEUING MODEL: SYSTEM ASSUMPTIONS
+SYS 3062 Discrete Event Simulation, Queuing Lab Project
+Revised November 30, 2026 (A01-A36). Terms follow jargon.txt.
+
+evidence_basis for each assumption:
+  Documented     stated in an official source
+  Industry       vendor or trade-press figure, unverified
+  Inference      reasoned from documented facts
+  Unknown        placeholder value; vary it in a sensitivity_run
+  Design choice  simplification chosen for this course model
+
+The model's results hold only while every assumption below holds.
+
+Research question (research_questions_and_metrics.md): how does the 1-hour
+window on standard_arrivals affect (1) time_to_funds and (2) revenue from
+upgrades, in the regular transfer_regime compared with the holiday
+transfer_regime?
+
+Two design_regimes are compared:
+  window      standard_arrivals pass through the 1-hour window before
+              review (today's system).
+  no_window   standard_arrivals go straight to review; they cannot be
+              cancelled or upgraded.
+
+Two transfer_regimes are run:
+  regular     a typical simulated_week.
+  holiday     a simulated_week containing the_holiday (a Monday bank
+              holiday), with a pre_holiday_surge before it (A02, A22, A35).
+
+Each (design_regime, transfer_regime) pair is a combination; there are four.
+
+ARRIVALS
+--------
+
+A01  Arrivals are Poisson
+     standard_arrivals and native_instant transfers each arrive as a
+     Poisson process, and the two arrival processes are independent.
+     Justification: many independent users, each rarely active.
+     Basis: Inference
+
+A02  arrival_rates follow a fixed weekly pattern, in one of two
+     transfer_regimes
+     Each arrival_rate is deterministic and constant within each
+     hour_of_week (average rate x hour-of-day factor x day-of-week
+     factor); the rate_table holds them.
+       regular     a typical simulated_week. Total volume is about 1-2
+                   million cash-outs per day (about 12-23 per second)
+       holiday     the simulated_week contains the_holiday (A22). From
+                   t_start (Friday 17:00) through Sunday 23:59, both
+                   arrival_rates are multiplied by m_H > 1 (the
+                   pre_holiday_surge). On the_holiday, arrivals use
+                   Sunday's day-of-week factor (A35). The rest of the
+                   week is the same as regular.
+     Basis: Unknown
+
+A03  A transfer's original_class does not depend on wait
+     The native_instant arrival_rate (users choosing instant when they
+     request) does not respond to how long a standard-group transfer
+     would take. Calendar effects on behavior enter only through upgrades
+     in the window (A34). This is a simplification: a user who upgrades on
+     Friday evening because of the weekend would plausibly also choose
+     instant at the start for the same reason.
+     Basis: Design choice
+
+A04  Dollar amounts are not modeled
+     Amount affects neither routing, review time, nor the window_outcome.
+     revenue uses an average fee per instant-group transfer (A30).
+     Basis: Design choice
+
+A05  No other abandonment
+     Outside the window, no transfer exits early.
+     Basis: Design choice
+
+
+USER BEHAVIOR (WINDOW)
+----------------------
+
+A06  The window applies only to standard_arrivals, lasts 1 hour, and
+     exists only in the window design_regime
+     In the window design_regime, a standard_arrival can be cancelled or
+     upgraded during its first hour. In the no_window design_regime,
+     standard_arrivals go straight to review. native_instant transfers are
+     final once requested in both design_regimes.
+     Basis: Documented (window design_regime); Design choice (no_window
+     design_regime)
+
+A07  decision_rates are constant over each transfer's window
+     Cancel and upgrade times are competing exponential clocks. Their
+     decision_rates are set by the hour_of_week of the transfer's
+     request_time (A09, A34) and stay constant for that transfer's whole
+     window, even if the window crosses into the next hour. Within the
+     window a user is equally likely to act in minute 1 or minute 59; real
+     decisions are probably front-loaded.
+     Basis: Inference (constant rate); Design choice (rate fixed at the
+     request_time hour)
+
+A08  Decisions are independent of system state
+     Each user's decision depends only on the hour_of_week of the
+     request_time (through the calendar, A34), not on the system's state,
+     other users, or the other clock. This is what lets the simulation
+     draw the window_outcome and its time at request_time and schedule a
+     single event. The decision time is drawn as a unit exponential
+     divided by the transfer's total decision_rate, so the same random
+     draw serves every combination (A33).
+     Basis: Inference
+
+A09  Calibration: about 2% cancel and 3% upgrade at 1 hour, on average
+     The decision_rates are set so that, with a 1-hour window, the cancel
+     share is 2% in every hour_of_week and the upgrade share, averaged over
+     the standard_arrivals of a regular simulated_week, is 3%. The upgrade
+     share for an hour_of_week is 3% x that hour's upgrade_multiplier
+     (A34). In every hour, cancel share + upgrade share must be below 1.
+     Both base_shares are placeholders.
+     Basis: Unknown
+
+A10  An upgrade takes effect immediately
+     An upgrade leaves the window at once, takes current_class instant (so
+     it waits in the instant_queue if flagged), and keeps its original
+     request_time (t0) for time_to_funds.
+     Basis: Inference
+
+A11  Removing the window does not change users' class
+     In the no_window design_regime, users who would have cancelled or
+     upgraded instead complete as standard-group transfers, and the
+     native_instant arrival_rate is unchanged. This is the key assumption
+     behind the design_regime comparison: the design_regimes differ only
+     in whether the window exists. If some would-be upgrades would choose
+     instant at the start instead, the study overstates the instant volume
+     lost by removing the window.
+     Basis: Inference
+
+A34  Upgrades are more likely when the next banking_day is far away
+     The upgrade share varies by hour_of_week through the
+     upgrade_multiplier u(day, hour). Users see only "1-3 biz days" for
+     standard, not a forecast, but know banks do not move money on
+     weekends; the table describes what users can perceive (day and time),
+     not Venmo's release_calendar. Default shape: u = k_U in the
+     elevated_upgrade_period (request_time from Friday 17:00 through
+     Sunday 23:59) and u = 1 otherwise, rescaled so that the regular
+     transfer_regime's average upgrade share equals the base_share (A09).
+     k_U > 1 is a placeholder. The cancel share does not vary with the
+     calendar.
+     Basis: Inference (direction); Unknown (size and shape)
+
+A35  Users treat the_holiday as a weekend day
+     In the holiday transfer_regime, the_holiday uses Sunday's day-of-week
+     arrival factor (A02, applied after the regular shape is normalized)
+     and Sunday's row of the upgrade_multiplier table (A34). The
+     elevated_upgrade_period therefore runs from Friday 17:00 through
+     Monday 23:59. The A34 rescaling is computed from the regular
+     transfer_regime only, so the holiday transfer_regime's higher average
+     upgrade share is a result, not an input.
+     Basis: Inference
+
+
+SERVICE (REVIEW)
+----------------
+
+A12  Everything is reviewed, after the window
+     Every transfer outside the cancelled group (native_instant transfers,
+     upgrades, and standard_arrivals whose window_outcome is continue)
+     passes through review. Review starts only when the window ends, so a
+     standard-group transfer's time before the ach_gate is the window plus
+     review.
+     Basis: Inference
+
+A13  review has two stages; the automated_screen never queues
+     The automated_screen (100 parallel servers, about 1 second each)
+     checks every transfer; a fraction q is flagged for manual_review. At
+     utilization of about 0.1-0.2, the chance that a transfer waits for a
+     screening server is negligible, so the automated_screen is modeled as
+     a pure_delay. Venmo's internal process is not public.
+     Justification (Erlang C, M/M/c with c = 100): with offered_load
+     a = lambda x s (mean number of busy servers), the probability that an
+     arriving transfer must wait is
+       a = 15 (rho = 0.15): about 1.6e-47
+       a = 20 (rho = 0.20): about 3.5e-37
+       a = 30 (rho = 0.30): about 7.4e-24
+       a = 50 (rho = 0.50): about 3.3e-10
+     Over a simulated_week of about 10^7 transfers, the expected number
+     that ever wait is effectively zero. A priority rule only decides which
+     waiting transfer is served next, so with no one waiting, instant-first
+     priority at the automated_screen has no effect; priority is applied
+     only in manual_review (A16). The check holds at the peak arrival_rate
+     of each transfer_regime, including the pre_holiday_surge.
+     Basis: Inference
+
+A14  manual_review routing ignores class
+     The fraction q flagged for manual_review is the same for both classes
+     and does not change over time.
+     Basis: Unknown
+
+A15  manual_review times are lognormal
+     Review times at manual_review are independent, lognormal, set by a
+     mean and a coefficient of variation, and the same for both classes.
+     Basis: Unknown
+
+A16  instant goes first in manual_review, without interrupting
+     manual_review has two FIFO queues: the instant_queue (including
+     upgrades) and the standard_queue. A free reviewer always takes the
+     head of the instant_queue if it is non-empty; otherwise it takes the
+     head of the standard_queue. Priority does not depend on how long a
+     transfer has waited (its manual_review_wait). A standard-group
+     transfer already in manual_review is never interrupted.
+     Basis: Design choice
+
+A17  Staffing is constant within a simulated_week and set per
+     transfer_regime
+     The number of reviewers c_m is the same at every hour_of_week,
+     weekends and the_holiday included, but is set separately for each
+     transfer_regime so that the peak_hour has a fixed offered_load_ratio:
+       c_m  = ceil( max over hours h of a(h) / 1.2 )
+       a(h) = (lam_S(h) + lam_I(h)) x q x mean manual_review time
+     a(h) is the offered_load in hour h: the average number of reviewers
+     who would be busy with unlimited staff. It is computed from no_window
+     arrivals (every arrival treated as reaching review; cancels and the
+     window's one-hour shift ignored), so the same c_m serves both
+     design_regimes. Upgrades add no review work: every transfer outside
+     the cancelled group is reviewed in both design_regimes (A12), and an
+     upgrade changes only which queue it waits in (A16). How
+     manual_review_wait shifts between the instant_queue and the
+     standard_queue is therefore a result. The weekly average ratio, mean
+     over h of a(h) / c_m, must be below 1; otherwise the configuration is
+     invalid. This condition is necessary for backlogs built at peak hours
+     to clear during low-load hours, but it does not guarantee that they
+     clear before the next peak. utilization never exceeds 1; 1.2 is the
+     offered_load_ratio, not a utilization. All results hold only at this
+     ratio.
+     Basis: Design choice
+
+A18  Every review approves
+     There are no rejections, holds, or requests for more information.
+     Basis: Design choice
+
+A19  Queues have no size limit
+     No transfer is ever lost for lack of queue space.
+     Basis: Design choice
+
+
+PROCESSING -- ACH GATE
+----------------------
+
+A20  standard-group transfers leave only at releases
+     Approved standard-group transfers wait at the ach_gate for the next
+     release. Venmo's actual release_calendar is not public, so it is a
+     parameter; the Federal Reserve's ACH deadlines are the candidates.
+     Basis: Unknown
+
+A21  Venmo uses next-day ACH
+     settlement of a standard-group transfer occurs at 08:30 ET on the
+     next banking_day after its release's receipt_day (03:00-02:59 ET).
+     Same Day ACH is not used.
+     Basis: Inference
+
+A22  Weekends and the_holiday have no settlement
+     No settlement occurs on Saturday or Sunday. In the holiday
+     transfer_regime, the_holiday is not a banking_day: no settlement
+     occurs on it, and no release falls in its receipt_day (Monday 03:00
+     to Tuesday 02:59). Every earlier release settles at 08:30 on the next
+     banking_day, Tuesday. Examples: a transfer approved Friday evening
+     settles Tuesday instead of Monday; one approved after the last
+     release before the_holiday (Sunday 20:00) waits for Tuesday's first
+     release and settles Wednesday. The regular transfer_regime contains
+     no holiday.
+     Basis: Documented (no settlement on weekends and holidays);
+     Inference (which releases are cancelled around the_holiday)
+
+A23  Releases have no size limit
+     Each release takes every transfer waiting at the ach_gate, with no
+     count or dollar cap.
+     Basis: Inference
+
+A24  A short random posting_delay follows settlement
+     funds_available (t_final) for a standard-group transfer is settlement
+     plus a short random posting_delay at the receiving bank, independent
+     across transfers.
+     Basis: Inference
+
+A25  No ACH returns
+     Returned or re-presented transfers are out of scope.
+     Basis: Design choice
+
+
+PROCESSING -- INSTANT_PUSH
+--------------------------
+
+A26  No waiting for the card network
+     instant_push is a pure_delay with unlimited capacity; transfers never
+     queue for it.
+     Basis: Inference
+
+A27  instant_push finishes within 30 minutes 99% of the time
+     instant_push time follows a shifted lognormal distribution matching
+     Venmo's wording, "typically within 30 minutes": shift 5 s, median
+     2 min, and a 99th percentile of 30 min (mu = ln 115 s, about 4.745;
+     sigma about 1.18; mean about 3.9 min). The median and the 99% level
+     are placeholders.
+     Basis: Documented (30-minute wording); Unknown (shape)
+
+A28  instant_push always succeeds
+     The card network is always available: no outages and no ineligible
+     cards.
+     Basis: Design choice
+
+
+ECONOMICS OF TRANSFERS
+----------------------
+
+cost and revenue are booked_at_completion: a transfer counts only if it
+is completed (t_final <= t_end, A32). The cancelled group books neither.
+
+A29  instant-group transfers cost Venmo a flat $0.20 each
+     Covers card-network, issuer, and sponsor fees at PayPal's scale,
+     regardless of amount. Excludes fraud and return losses.
+     Basis: Industry
+
+A30  One average fee per instant-group transfer
+     Because amounts are not modeled (A04), revenue uses a single average
+     fee per instant-group transfer, set in A36.
+     Basis: Unknown
+
+A31  standard-group transfers cost $0.0035 each
+     This is the FedACH per-item fee. Bank fees and interest earned on
+     held balances are not modeled.
+     Basis: Documented
+
+A36  Each instant-group transfer generates $5.00 of revenue
+     This is the assumed average fee (A30) that users pay to expedite
+     their transfer, the same for native_instant transfers and upgrades.
+     profit per instant-group transfer is this revenue minus the A29 cost.
+     Basis: Inference
+
+
+EXPERIMENT DESIGN
+-----------------
+
+A32  One-week terminating run from an empty Friday start
+     Each replication is one run. It starts with an empty system at
+     t_start on a Friday (t_start is a parameter, e.g. 5:00 p.m. ET) and
+     ends at t_end, the same clock time the following Friday. All clock
+     times are Eastern Time; the simulated_week contains no daylight-saving
+     transition, so every day is exactly 24 h. Nothing is discarded as
+     warm-up. Review and instant_push operate from t_start; standard-group
+     transfers approved over the weekend wait at the ach_gate for the
+     first release that counts toward a banking_day. In the holiday
+     transfer_regime, the_holiday is the run's first Monday (day 3), so its
+     effects are observed within the simulated_week. time_to_funds is
+     recorded only for completed transfers; transfers in_system at t_end
+     are counted but excluded. The transfers cut off are the slowest ones
+     (late-week standard-group transfers), so time_to_funds means and upper
+     percentiles are biased low (truncation_bias), more so for the
+     standard group.
+     Basis: Design choice
+
+A33  Four combinations, with crn
+     Each design_regime (A06) is run under each transfer_regime (A02).
+     Each combination is run for R independent replications, and
+     confidence intervals are formed from the replications of each
+     combination. Replication r uses the same seeds in every combination
+     (crn), with a separate stream for each random input (arrivals,
+     window decisions, automated_screen, flagging, manual_review service,
+     instant_push, posting_delay). Skipping window draws in the no_window
+     design_regime therefore does not shift any other input, so
+     differences between design_regimes within a transfer_regime come from
+     the design_regime, not sampling noise. Staffing differs between
+     transfer_regimes (A17), so a comparison across transfer_regimes
+     includes a staffing difference; a comparison between design_regimes
+     within a transfer_regime does not.
+     Basis: Design choice
