@@ -74,6 +74,8 @@ This document states, in prose, the six verification tests that the code must pa
 - q = 0 gives c_m = 1.
 - A configuration whose weekly mean a(h)/c_m is ≥ 1 raises an error. Example: every hour-of-day and day-of-week factor set to 1, with `offered_load_ratio = 1.5`.
 
+**Config defaults match the stand-ins.** Every key in `standin_inputs.json` equals the `Config` default of the same name, exactly (`day_of_week_factor` compared in Mon..Sun order). This catches drift between the two files, since `config.py` copies the values as literals.
+
 ### Test 2: `test_routers`
 
 **Purpose.** Check R1–R5 and `group_of` with hand-picked values, independently of SimPy. Exact.

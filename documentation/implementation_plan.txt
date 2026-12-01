@@ -22,8 +22,15 @@ PHASE 0: SPECIFICATION (before any code)       DONE December 1, 2026
     Done: test_conditions.md.
 
 
-PHASE 1: FOUNDATION (no SimPy yet)
+PHASE 1: FOUNDATION (no SimPy yet)             DONE December 1, 2026
 ----------------------------------
+    Done: items 3-7 and the checkpoint (18 cases of
+    test_calendar_and_parameters pass). environment.yml is written and
+    pinned, plus matplotlib for Phase 5 figures; the Rivanna build is still
+    to be checked. derived.py also contains the frozen Derived and
+    compute(cfg), built here rather than in Phase 2 so the interface is
+    fixed before arrivals, model and the trace test use it. Signatures
+    changed: clock, hour_of_week and receipt_day take cfg.
 
  3. Conda-forge environment (venmo_sim): numpy, simpy, pandas, pyarrow, scipy,
     pytest. Confirm it builds on Windows and on Rivanna; export it to

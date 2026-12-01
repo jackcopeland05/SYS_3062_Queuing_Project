@@ -266,15 +266,16 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 **Key contents.**
 - `Config` fields, grouped as in the assumptions file:
   - **Experiment:** `design_regime`, `transfer_regime`, `t_start_clock = 17.0`, `horizon_hours = 168` (A32), `base_seed`.
-  - **Arrivals:** `lam_standard`, `lam_instant` (average per hour), `hour_of_day_factor[24]`, `day_of_week_factor[7]` (A02), `m_H` (A02), `holiday_day_index = 3` (A22, A32).
+  - **Arrivals:** `lam_standard`, `lam_instant` (base rate per hour), `hour_of_day_factor[24]`, `day_of_week_factor[7]` (A02; a 7-tuple in Mon..Sun order), `m_H` (A02), `holiday_day_index = 3` (A22, A32). The factors are used as given, not normalized.
   - **Window:** `window_length = 1.0` (A06), `base_cancel_share = 0.02`, `base_upgrade_share = 0.03` (A09), `k_U` (A34).
   - **Review:** `screen_mean` (A13), `q` (A14), `review_mean` (A15; exponential, so no CV), `offered_load_ratio = 1.0` (A17; applied to the regular transfer_regime's peak_hour in every combination).
   - **instant_push:** `push_shift = 5 s`, `push_mu = ln(115 s)`, `push_sigma = 1.18` (A27).
   - **ach_gate and settlement:** `release_clock_times` (A20), `receipt_day_start = 3.0`, `settlement_clock = 8.5` (A21).
   - **Posting:** `posting_mean`, `posting_cv` (A24).
   - **Economics:** `instant_cost = 0.20` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 5.00` (A30, A36).
-- `build_combination(design_regime, transfer_regime, overrides) -> Config`.
-- `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 in any hour (A09), negative shares, non-positive means or CVs, a negative `window_length`, `m_H ≤ 1` in the holiday transfer_regime (A02), an unknown design_regime. Shares of exactly 0 and `window_length = 0` are allowed (used by `test_extreme_and_trace`).
+- Module constants for calendar facts (`HOURS_PER_WEEK`, `START_WEEKDAY`, …) and regime names (`WINDOW`, `NO_WINDOW`, `REGULAR`, `HOLIDAY`).
+- `build_combination(design_regime, transfer_regime, overrides) -> Config`: rejects unknown override keys, converts lists to tuples, accepts `day_of_week_factor` as a `{"Mon": …}` dict, and always calls `validate`.
+- `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 (A09; the per-hour check is in `derived.decision_rates`), negative shares, non-positive means or CVs, a negative `window_length`, `m_H ≤ 1` in the holiday transfer_regime (A02), `k_U < 1` (A34; k_U = 1 is allowed as a no-calendar-effect sensitivity_run), `horizon_hours` outside (0, 168], a non-whole-hour `t_start_clock`, an unknown design_regime. Shares of exactly 0 and `window_length = 0` are allowed (used by `test_extreme_and_trace`).
 
 **Interacts with:** read by every other module; built by `experiment.py` from a study.
 
@@ -296,6 +297,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 - `staffing(cfg) -> int`: c_m = max(1, ⌈max_h a(h) / offered_load_ratio⌉), with a(h) from the **regular** transfer_regime whatever cfg's transfer_regime is, so all four combinations share one c_m. It raises an error if mean_h a(h) / c_m ≥ 1 in either transfer_regime (A17).
 - `peak_offered_load_ratio(cfg, c_m) -> float`: max_h a(h) / c_m for cfg's own transfer_regime. It is 1.0 or slightly less for regular (because of the ceiling) and a result for holiday; reported in `RunInfo` and the summary row (A17).
 - `compute(cfg) -> Derived`: calls all of the above, plus `calendar.release_calendar`, once per combination.
+- `Derived` (frozen; arrays read-only): `cancel_rate[168]`, `upgrade_rate[168]`, `c_m`, `peak_offered_load_ratio`, `posting_mu`, `posting_sigma`, `release_times[]`, `settlement_times[]`. Arrivals read rates from `calendar.rate_table`, not from `Derived`. **Built in Phase 1** (2026-12-01), ahead of its first user in Phase 2, so its fields are fixed before `arrivals`, `model` and the deterministic trace depend on them.
 
 **Interacts with:** reads `config` and `calendar.rate_table`; read by `arrivals`, `routing`, `model` and `week`.
 
@@ -306,13 +308,13 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 **Purpose.** Everything about clock time and the banking calendar. All holiday logic lives here and nowhere else.
 
 **Functions.**
-- `clock(t) -> (day_index, hour_of_day)` and `hour_of_week(t) -> int`: convert simulation hours to the calendar. hour_of_week indexes the 168 hourly rate and decision-rate tables (A02, A07).
-- `rate_table(cfg) -> (lam_standard[168], lam_instant[168])`: arrival_rate per hour_of_week = average rate × hour-of-day factor × day-of-week factor. In the holiday transfer_regime:
+- `clock(t, cfg) -> (day_index, hour_of_day)` and `hour_of_week(t, cfg) -> int`: convert simulation hours to the calendar. hour_of_week indexes the 168 hourly rate and decision-rate tables; index 0 is t_start (Friday 17:00) (A02, A07). They take `cfg` because the clock depends on `t_start_clock`.
+- `rate_table(cfg) -> (lam_standard[168], lam_instant[168])`: arrival_rate per hour_of_week = base rate × hour-of-day factor × day-of-week factor, with the factors used as given (not normalized). In the holiday transfer_regime:
   - both rates are multiplied by m_H from t_start through Sunday 23:59 (the pre_holiday_surge);
-  - the_holiday uses Sunday's day-of-week factor, applied after the regular shape is normalized (A02, A35).
+  - the_holiday uses Sunday's day-of-week factor in place of Monday's (A02, A35).
 - `is_banking_day(day_index, cfg) -> bool`: a weekday that is not the_holiday (A22).
-- `receipt_day(t) -> day_index`: the 03:00–02:59 ET period that time t belongs to (A21).
-- `release_calendar(cfg) -> (release_times[], settlement_times[])`: every release time within the simulated_week from `release_clock_times`, excluding any release whose receipt_day is the_holiday. For each release it computes settlement = 08:30 on the next banking_day after its receipt_day (A20–A22).
+- `receipt_day(t, cfg) -> day_index`: the 03:00–02:59 ET period that time t belongs to (A21). Takes `cfg` for `t_start_clock` and `receipt_day_start`.
+- `release_calendar(cfg) -> (release_times[], settlement_times[])`: every release time in [0, horizon_hours) from `release_clock_times`, excluding any release whose receipt_day is the_holiday. For each release it computes settlement = 08:30 on the next banking_day after its receipt_day, which may fall after t_end (A20–A22).
 - `settlement_time(t_release, cfg) -> float`: the scalar version of the same rule, used by the tests.
 
 **Interacts with:** reads `config`; read by `derived`, `arrivals` (rate_table) and `week`. The model receives the release arrays through `Derived`.

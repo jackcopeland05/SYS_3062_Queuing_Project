@@ -3,6 +3,8 @@ SYS 3062 Discrete Event Simulation, Queuing Lab Project
 Revised November 30, 2026 (A01-A36). Terms follow jargon.txt.
 Phase 0 revision, December 1, 2026: A15 (exponential review times), A17
 (one c_m for both transfer_regimes, offered_load_ratio 1.0), A33.
+Phase 1 revision, December 1, 2026: A02/A35 wording (factors not
+normalized).
 
 evidence_basis for each assumption:
   Documented     stated in an official source
@@ -43,8 +45,10 @@ A01  Arrivals are Poisson
 A02  arrival_rates follow a fixed weekly pattern, in one of two
      transfer_regimes
      Each arrival_rate is deterministic and constant within each
-     hour_of_week (average rate x hour-of-day factor x day-of-week
-     factor); the rate_table holds them.
+     hour_of_week (base rate x hour-of-day factor x day-of-week
+     factor, with the factors used as given, not normalized); the
+     rate_table holds them. The default factors each average 1, so
+     the base rate is also the weekly average hourly rate.
        regular     a typical simulated_week. Total volume is about 1-2
                    million cash-outs per day (about 12-23 per second)
        holiday     the simulated_week contains the_holiday (A22). From
@@ -146,10 +150,9 @@ A34  Upgrades are more likely when the next banking_day is far away
 
 A35  Users treat the_holiday as a weekend day
      In the holiday transfer_regime, the_holiday uses Sunday's day-of-week
-     arrival factor (A02, applied after the regular shape is normalized)
-     and Sunday's row of the upgrade_multiplier table (A34). The
-     elevated_upgrade_period therefore runs from Friday 17:00 through
-     Monday 23:59. The A34 rescaling is computed from the regular
+     arrival factor (A02) in place of Monday's, and Sunday's row of the
+     upgrade_multiplier table (A34). The elevated_upgrade_period
+     therefore runs from Friday 17:00 through Monday 23:59. The A34 rescaling is computed from the regular
      transfer_regime only, so the holiday transfer_regime's higher average
      upgrade share is a result, not an input.
      Basis: Inference
