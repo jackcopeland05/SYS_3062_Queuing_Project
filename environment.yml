@@ -1,0 +1,17 @@
+# Conda-forge environment for the Venmo cash-out queuing model.
+# Versions are pinned without build strings so the same file can solve on
+# Windows and Linux (Rivanna). Create with:
+#   conda env create -f environment.yml
+name: venmo_sim
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.15.2
+  - numpy=2.5.5
+  - simpy=4.1.2
+  - pandas=3.1.2
+  - pyarrow=26.0.1
+  - scipy=1.18.1
+  - pytest=9.2.0
+  - matplotlib=3.11.2
