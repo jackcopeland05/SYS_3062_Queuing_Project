@@ -13,19 +13,26 @@ SYS 3062 queuing lab project: a discrete-event simulation of Venmo cash-outs. It
 
 ## Reference documents
 
+All of these files live in the `documentation/` folder, not the repository root.
+
 | File | What it is |
 |---|---|
-| `system_assumptions_v3.txt` | The conceptual model: assumptions A01–A36 (arrivals, window behavior, review, ach_gate and settlement, instant_push, economics, experiment design), each tagged with its evidence basis. The code must implement these exactly. |
-| `research_questions_and_metrics.md` | The research question and the metrics that answer it: Q1 (time_to_funds, manual_review_wait, in_system counts, spread) and Q2 (cancels, upgrades, cost, revenue, profit), with their exact definitions. `metrics.py` implements these. |
-| `jargon.txt` | The project vocabulary. Every term used in the documents and the code (e.g. design_regime, transfer_regime, combination, group, t0, t_final, in_system, ach_gate) is defined here. Use these names in code; never use the retired terms listed there. |
-| `venmo_queuing_diagram.png` | The routing network diagram: two arrival streams, the stations, routers R1–R5, and the exits. Dashed "no queue" boxes are pure_delays; only manual_review and the ach_gate hold queues. `model.transfer` follows it step by step. |
-| `code_architecture.md` | The full code specification: every file and function, how they interact, the TransferTable schema, the tests, and which assumption each piece implements. Read it before changing code. |
-| `implementation_plan.txt` | The order to build the codebase, in six phases with a test checkpoint after each, plus the decisions to settle before coding. |
+| `documentation/system_assumptions_v3.txt` | The conceptual model: assumptions A01–A36 (arrivals, window behavior, review, ach_gate and settlement, instant_push, economics, experiment design), each tagged with its evidence basis. The code must implement these exactly. |
+| `documentation/research_questions_and_metrics.md` | The research question and the metrics that answer it: Q1 (time_to_funds, manual_review_wait, in_system counts, spread) and Q2 (cancels, upgrades, cost, revenue, profit), with their exact definitions. `metrics.py` implements these. |
+| `documentation/jargon.txt` | The project vocabulary. Every term used in the documents and the code (e.g. design_regime, transfer_regime, combination, group, t0, t_final, in_system, ach_gate) is defined here. Use these names in code; never use the retired terms listed there. |
+| `documentation/venmo_queuing_diagram.png` | The routing network diagram: two arrival streams, the stations, routers R1–R5, and the exits. Dashed "no queue" boxes are pure_delays; only manual_review and the ach_gate hold queues. `model.transfer` follows it step by step. |
+| `documentation/code_architecture.md` | The full code specification: every file and function, how they interact, the TransferTable schema, the tests, and which assumption each piece implements. Read it before changing code. |
+| `documentation/test_conditions.md` | The six verification tests in prose: inputs, expected values (including the hand-computed deterministic trace) and tolerances. Authoritative over the brief list in code_architecture §7. |
+| `documentation/standin_inputs.json` | Stand-in values (not researched) for every model input, keyed by `Config` field name. Times are in hours, clock times in hours past midnight ET. `config.py` defaults copy these. |
+| `documentation/implementation_plan.txt` | The order to build the codebase, in six phases with a test checkpoint after each, plus the decisions to settle before coding. |
 
 ## Rules
 
-- Use `jargon.txt` names exactly.
+- Use `documentation/jargon.txt` names exactly.
 - Draw random numbers only in `arrivals.py`.
-- Put new numbers in `config.py` with their A-number.
+- Put new numbers in `config.py` with their assumption tag/identifier.
 - Never reduce arrival volume or c_m to make a run faster.
-- When code and documents disagree, `system_assumptions_v3.txt` and `research_questions_and_metrics.md` win. Flag the conflict rather than guessing.
+- When code and documents disagree, `documentation/system_assumptions_v3.txt` and `documentation/research_questions_and_metrics.md` win. Flag the conflict rather than guessing.
+- No new dependencies, frameworks, abstract base classes or plugin systems unless asked.
+- Never weaken or delete a verification test to make it pass; report the failure.
+-  Functions descriptions should not be more than 50 words unless absolutely necessary.

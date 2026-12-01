@@ -1,6 +1,8 @@
 VENMO CASH-OUT QUEUING MODEL: SYSTEM ASSUMPTIONS
 SYS 3062 Discrete Event Simulation, Queuing Lab Project
 Revised November 30, 2026 (A01-A36). Terms follow jargon.txt.
+Phase 0 revision, December 1, 2026: A15 (exponential review times), A17
+(one c_m for both transfer_regimes, offered_load_ratio 1.0), A33.
 
 evidence_basis for each assumption:
   Documented     stated in an official source
@@ -190,10 +192,16 @@ A14  manual_review routing ignores class
      and does not change over time.
      Basis: Unknown
 
-A15  manual_review times are lognormal
-     Review times at manual_review are independent, lognormal, set by a
-     mean and a coefficient of variation, and the same for both classes.
-     Basis: Unknown
+A15  manual_review times are exponential
+     Review times at manual_review are independent and exponential, set
+     by a single mean, and the same for both classes. No evidence favors
+     a particular shape; the exponential is chosen so manual_review can be
+     checked against M/M/c (Erlang C) results. Its coefficient of
+     variation is fixed at 1: if real review times vary more (a long tail
+     of complex cases), manual_review_wait is understated; if they vary
+     less, it is overstated. The exponential also makes very short reviews
+     the most likely, which real reviews probably are not.
+     Basis: Unknown (mean); Design choice (exponential shape)
 
 A16  instant goes first in manual_review, without interrupting
      manual_review has two FIFO queues: the instant_queue (including
@@ -204,28 +212,36 @@ A16  instant goes first in manual_review, without interrupting
      transfer already in manual_review is never interrupted.
      Basis: Design choice
 
-A17  Staffing is constant within a simulated_week and set per
-     transfer_regime
+A17  Staffing is constant and the same in both transfer_regimes
      The number of reviewers c_m is the same at every hour_of_week,
-     weekends and the_holiday included, but is set separately for each
-     transfer_regime so that the peak_hour has a fixed offered_load_ratio:
-       c_m  = ceil( max over hours h of a(h) / 1.2 )
+     weekends and the_holiday included, and the same in all four
+     combinations. It is set from the regular transfer_regime so that its
+     peak_hour has an offered_load_ratio r = 1.0:
+       c_m  = max( 1, ceil( max over hours h of a(h) / r ) )
        a(h) = (lam_S(h) + lam_I(h)) x q x mean manual_review time
-     a(h) is the offered_load in hour h: the average number of reviewers
-     who would be busy with unlimited staff. It is computed from no_window
-     arrivals (every arrival treated as reaching review; cancels and the
-     window's one-hour shift ignored), so the same c_m serves both
-     design_regimes. Upgrades add no review work: every transfer outside
-     the cancelled group is reviewed in both design_regimes (A12), and an
-     upgrade changes only which queue it waits in (A16). How
-     manual_review_wait shifts between the instant_queue and the
-     standard_queue is therefore a result. The weekly average ratio, mean
-     over h of a(h) / c_m, must be below 1; otherwise the configuration is
-     invalid. This condition is necessary for backlogs built at peak hours
-     to clear during low-load hours, but it does not guarantee that they
-     clear before the next peak. utilization never exceeds 1; 1.2 is the
-     offered_load_ratio, not a utilization. All results hold only at this
-     ratio.
+     with lam_S and lam_I taken from the regular rate_table. a(h) is the
+     offered_load in hour h: the average number of reviewers who would be
+     busy with unlimited staff. It is computed from no_window arrivals
+     (every arrival treated as reaching review; cancels and the window's
+     one-hour shift ignored), so the same c_m serves both design_regimes.
+     Upgrades add no review work: every transfer outside the cancelled
+     group is reviewed in both design_regimes (A12), and an upgrade
+     changes only which queue it waits in (A16). How manual_review_wait
+     shifts between the instant_queue and the standard_queue is therefore
+     a result.
+     The holiday transfer_regime keeps the regular c_m, so its extra strain
+     comes only from its demand (the pre_holiday_surge). Its peak
+     offered_load_ratio, max over h of holiday a(h) / c_m, is a result,
+     not an input, and is reported with each run. It is usually above 1.0
+     but can equal it if the regular peak_hour is a weekday.
+     The weekly average ratio, mean over h of a(h) / c_m, must be below 1
+     in both transfer_regimes; otherwise the configuration is invalid.
+     This condition is necessary for backlogs built at peak hours to clear
+     during low-load hours, but it does not guarantee that they clear
+     before the next peak. The floor of one reviewer matters only when
+     q = 0. utilization never exceeds 1; r is the offered_load_ratio, not
+     a utilization. At r = 1.0 peak-hour demand equals staff, and random
+     arrivals still build queues. All results hold only at this ratio.
      Basis: Design choice
 
 A18  Every review approves
@@ -362,8 +378,8 @@ A33  Four combinations, with crn
      instant_push, posting_delay). Skipping window draws in the no_window
      design_regime therefore does not shift any other input, so
      differences between design_regimes within a transfer_regime come from
-     the design_regime, not sampling noise. Staffing differs between
-     transfer_regimes (A17), so a comparison across transfer_regimes
-     includes a staffing difference; a comparison between design_regimes
-     within a transfer_regime does not.
+     the design_regime, not sampling noise. Staffing is the same in all
+     four combinations (A17), so no comparison includes a staffing
+     difference: differences across transfer_regimes come from demand and
+     the calendar.
      Basis: Design choice

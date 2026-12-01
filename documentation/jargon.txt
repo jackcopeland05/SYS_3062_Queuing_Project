@@ -15,8 +15,9 @@ design_regime
     Replaces: "design", "system design".
 
 transfer_regime
-    The arrival rates, calendar, and staffing that apply to the
-    simulated_week. Two values: regular and holiday.
+    The arrival rates and calendar that apply to the simulated_week. Two
+    values: regular and holiday. Staffing (c_m) is the same in both
+    (A17).
     Replaces: "regime"; "regular week" and "holiday week" when they mean
     the regime.
 
@@ -113,6 +114,10 @@ in_system
     Neither cancelled nor completed at t_end.
     Replaces: "still in the system", "not completed", "unfinished",
     "cut off".
+
+in_window_at_t_end
+    in_system transfers still in their window at t_end. Their group is
+    not yet fixed, so they are counted on their own, not under a group.
 
 exit
     The end of a transfer's path: cancelled or completed.
@@ -243,8 +248,9 @@ offered_load
     unlimited.
 
 offered_load_ratio
-    Peak a(h) divided by c_m, fixed at 1.2 for each transfer_regime.
-    Not a utilization.
+    Peak a(h) divided by c_m. Fixed at 1.0 for the regular
+    transfer_regime, which sets c_m; the holiday transfer_regime uses the
+    same c_m, so its ratio is a result. Not a utilization.
 
 utilization
     The fraction of reviewers busy. Always at most 1.

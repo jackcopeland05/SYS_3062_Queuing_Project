@@ -2,7 +2,9 @@
 
 SYS 3062 Queuing Lab Project · Written 2026-11-30 · Terms follow `jargon.txt`; A-numbers refer to `system_assumptions_v3.txt`; metric numbers refer to `research_questions_and_metrics.md`.
 
-This document describes the codebase that implements the system model: every file, what it does, how the files interact, and which assumptions each file and function implements. It is the specification that `AGENT.md` will point coding tools to.
+This document describes the codebase that implements the system model: every file, what it does, how the files interact, and which assumptions each file and function implements. It is the specification that `CLAUDE.md` points coding tools to.
+
+Phase 0 revision, 2026-12-01: the open decisions in Section 11 are resolved; A15 is now exponential and A17 uses one c_m for both transfer_regimes. The test conditions are written out in `test_conditions.md`.
 
 ---
 
@@ -38,7 +40,8 @@ These rules hold in every file.
 ```
 venmo_queuing/              (repository root; run every command from here)
 ├── README.md
-├── AGENT.md
+├── CLAUDE.md
+├── documentation/      (specification, including test_conditions.md)
 ├── studies/
 │   ├── smoke.json
 │   ├── main.json
@@ -198,7 +201,7 @@ States the research question, how to set up the conda-forge environment (numpy, 
 
 **Assumptions:** none.
 
-### `AGENT.md`
+### `CLAUDE.md`
 
 Instructions for LLM coding tools (project item iii). It summarizes this document's rules:
 - the column-ownership table (Section 4.3);
@@ -258,20 +261,20 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 
 ### `venmo_sim/config.py`
 
-**Purpose.** Holds every model input in one frozen dataclass, `Config`. Each field has a comment giving its A-number and evidence_basis, and placeholder fields are marked `# placeholder`.
+**Purpose.** Holds every model input in one frozen dataclass, `Config`. Each field has a comment giving its A-number and evidence_basis, and placeholder fields are marked `# placeholder`. The default values are the stand-ins listed in `standin_inputs.json`.
 
 **Key contents.**
 - `Config` fields, grouped as in the assumptions file:
   - **Experiment:** `design_regime`, `transfer_regime`, `t_start_clock = 17.0`, `horizon_hours = 168` (A32), `base_seed`.
   - **Arrivals:** `lam_standard`, `lam_instant` (average per hour), `hour_of_day_factor[24]`, `day_of_week_factor[7]` (A02), `m_H` (A02), `holiday_day_index = 3` (A22, A32).
   - **Window:** `window_length = 1.0` (A06), `base_cancel_share = 0.02`, `base_upgrade_share = 0.03` (A09), `k_U` (A34).
-  - **Review:** `screen_mean` (A13), `q` (A14), `review_mean`, `review_cv` (A15), `offered_load_ratio = 1.2` (A17).
+  - **Review:** `screen_mean` (A13), `q` (A14), `review_mean` (A15; exponential, so no CV), `offered_load_ratio = 1.0` (A17; applied to the regular transfer_regime's peak_hour in every combination).
   - **instant_push:** `push_shift = 5 s`, `push_mu = ln(115 s)`, `push_sigma = 1.18` (A27).
   - **ach_gate and settlement:** `release_clock_times` (A20), `receipt_day_start = 3.0`, `settlement_clock = 8.5` (A21).
   - **Posting:** `posting_mean`, `posting_cv` (A24).
   - **Economics:** `instant_cost = 0.20` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 5.00` (A30, A36).
 - `build_combination(design_regime, transfer_regime, overrides) -> Config`.
-- `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 in any hour (A09), non-positive means or CVs, `m_H ≤ 1` in the holiday transfer_regime (A02), an unknown design_regime.
+- `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 in any hour (A09), negative shares, non-positive means or CVs, a negative `window_length`, `m_H ≤ 1` in the holiday transfer_regime (A02), an unknown design_regime. Shares of exactly 0 and `window_length = 0` are allowed (used by `test_extreme_and_trace`).
 
 **Interacts with:** read by every other module; built by `experiment.py` from a study.
 
@@ -287,10 +290,11 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
   - total rate α_h + υ_h = −ln(1 − p_c − p_u(h));
   - α_h = (α_h + υ_h) · p_c / (p_c + p_u(h)), and υ_h is the remainder.
 
-  This makes the 1-hour shares come out exactly. It raises an error if p_c + p_u(h) ≥ 1 (A07, A09).
-- `lognormal_params(mean, cv) -> (mu, sigma)`: σ² = ln(1 + cv²), μ = ln(mean) − σ²/2 (A15, A24).
-- `offered_load(cfg) -> array[168]`: a(h) = (λ_S(h) + λ_I(h)) · q · review_mean, using no_window arrivals (every arrival treated as reaching review) (A17).
-- `staffing(cfg) -> int`: c_m = ⌈max_h a(h) / 1.2⌉. It raises an error if mean_h a(h) / c_m ≥ 1. It is computed per transfer_regime, so both design_regimes in a transfer_regime use the same c_m (A17).
+  This makes the 1-hour shares come out exactly. It raises an error if p_c + p_u(h) ≥ 1. If p_c + p_u(h) = 0, both rates are 0 (the split is not computed) (A07, A09).
+- `lognormal_params(mean, cv) -> (mu, sigma)`: σ² = ln(1 + cv²), μ = ln(mean) − σ²/2. Used for posting_delay (A24); review times are exponential (A15).
+- `offered_load(cfg, transfer_regime) -> array[168]`: a(h) = (λ_S(h) + λ_I(h)) · q · review_mean for the given transfer_regime, using no_window arrivals (every arrival treated as reaching review) (A17).
+- `staffing(cfg) -> int`: c_m = max(1, ⌈max_h a(h) / offered_load_ratio⌉), with a(h) from the **regular** transfer_regime whatever cfg's transfer_regime is, so all four combinations share one c_m. It raises an error if mean_h a(h) / c_m ≥ 1 in either transfer_regime (A17).
+- `peak_offered_load_ratio(cfg, c_m) -> float`: max_h a(h) / c_m for cfg's own transfer_regime. It is 1.0 or slightly less for regular (because of the ceiling) and a result for holiday; reported in `RunInfo` and the summary row (A17).
 - `compute(cfg) -> Derived`: calls all of the above, plus `calendar.release_calendar`, once per combination.
 
 **Interacts with:** reads `config` and `calendar.rate_table`; read by `arrivals`, `routing`, `model` and `week`.
@@ -349,7 +353,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
      - `E_window ~ Exp(1)` and `U_window ~ U(0, 1)` (A08);
      - `screen_time` (A13);
      - `flagged ~ Bernoulli(q)` (A14);
-     - `review_time ~ lognormal` (A15);
+     - `review_time ~ Exponential(mean = review_mean)` (A15);
      - `push_time = shift + lognormal` (A27);
      - `posting_delay ~ lognormal` (A24).
 
@@ -365,10 +369,11 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 
 **Functions.**
 - `r1_enters_window(original_class, design_regime) -> bool`: true only for a standard_arrival in the window design_regime. This is the only place design_regime enters the model's logic (A06, A11).
-- `r2_window_outcome(E, U, h, derived) -> (delay, outcome)`:
+- `r2_window_outcome(E, U, h, derived, window_length) -> (delay, outcome)`:
   - T = E / (α_h + υ_h), with h = hour_of_week(t0), so the rates stay fixed for the whole window (A07, A08);
-  - if T < 1 h, the outcome is cancel when U < α_h / (α_h + υ_h), otherwise upgrade, and the delay is T;
-  - otherwise the outcome is continue and the delay is 1 h (A06, A09, A34).
+  - if α_h + υ_h = 0, T is infinite: the outcome is continue (the split is never computed);
+  - if T < window_length, the outcome is cancel when U < α_h / (α_h + υ_h), otherwise upgrade, and the delay is T;
+  - otherwise the outcome is continue and the delay is window_length (A06, A09, A34).
 - `r3_flagged(flagged) -> bool`: returns the birth draw. Same q for both classes (A14).
 - `r4_priority(current_class) -> int`: 0 for instant (including upgrades), 1 for standard (A10, A16).
 - `r5_is_instant(current_class) -> bool`: instant goes to instant_push, standard to the ach_gate (A10, A12).
@@ -432,7 +437,7 @@ The automated_screen has no resource because it never queues (A13). instant_push
   3. `arrivals.generate(...)`;
   4. `run_model(...)`.
 
-  `RunInfo` holds the seed, the replication, c_m and the config hash.
+  `RunInfo` holds the seed, the replication, c_m, the peak offered_load_ratio of this run's transfer_regime, and the config hash.
 - `run_model(cfg, derived, table, log=None, check=False) -> TransferTable`:
   1. creates a SimPy `Environment`;
   2. calls `model.build`;
@@ -472,8 +477,9 @@ The automated_screen has no resource because it never queues (A13). instant_push
 |---|---|---|
 | `mean_ttf(table, group)` | mean of `t_final − t0` over `status == COMPLETED`, filtered to the given group (upgrades are in the instant group and are timed from their original t0) | Q1(i), Q1(ii); A10 |
 | `sd_ttf(table, group)` | standard deviation over the same rows | Q1(v), Q1(vi) |
-| `mean_manual_review_wait(table, group)` | mean of `t_mr_start − t_screen_end` over flagged rows in the group (population per Section 11) | Q1(iii) |
-| `in_system_count(table, group)` | count of `status == IN_SYSTEM`, by group (rows with group `-1` per Section 11) | Q1(iv); A32 |
+| `mean_manual_review_wait(table, group)` | mean of `t_mr_start − t_screen_end` over flagged rows in the group with `t_approved ≤ t_end` (review finished), completed or not | Q1(iii) |
+| `in_system_count(table, group)` | count of `status == IN_SYSTEM` in the instant or standard group (rows with group `-1` excluded) | Q1(iv); A32 |
+| `in_window_at_t_end(table)` | count of `status == IN_SYSTEM` with `group == -1` | Q1(vii); A32 |
 | `n_cancels(table)` | count of `group == CANCELLED` | Q2(i) |
 | `n_upgrades(table)` | count of `window_outcome == UPGRADE` | Q2(ii) |
 | `standard_cost(table, cfg)` | completed standard-group rows × $0.0035 | Q2(iii); A31 |
@@ -532,19 +538,19 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 
 **Functions.**
 - `confidence_intervals(df)`: for each metric and combination, Ȳ ± t_{R−1, 0.975} · S / √R across replications.
-- `paired_differences(df)`: D_r = Y_r(window) − Y_r(no_window) for each replication r within each transfer_regime, with the same interval applied to D̄. Pairing by replication is what turns crn into narrower intervals. Comparisons across transfer_regimes also include a staffing difference (A17), so they are reported as such.
+- `paired_differences(df)`: D_r = Y_r(window) − Y_r(no_window) for each replication r within each transfer_regime, with the same interval applied to D̄. Pairing by replication is what turns crn into narrower intervals. c_m is the same in every combination (A17), so comparisons across transfer_regimes reflect demand and the calendar only.
 - `replications_needed(pilot_df, target_half_width)`: R ≈ ⌈R₀ (h₀ / h)²⌉ from a pilot run of about 10 replications.
 - `main(study)`: writes the tables and figures to `results/<study>/analysis/`.
 
 **Interacts with:** reads results through `io`.
 
-**Assumptions:** A33; A17 (staffing differs across transfer_regimes).
+**Assumptions:** A33; A17 (one c_m for all combinations).
 
 ---
 
 ## 7. Tests
 
-There are three files, each with at most two tests. Each test is parametrized, so pytest reports every case separately. These six tests are also the project's test conditions (item ii).
+There are three files, each with at most two tests. Each test is parametrized, so pytest reports every case separately. These six tests are also the project's test conditions (item ii). **`test_conditions.md` states each one in full, with its inputs, expected values and tolerances; where the two differ, `test_conditions.md` is authoritative.**
 
 ### `tests/test_components.py`
 
@@ -555,12 +561,12 @@ There are three files, each with at most two tests. Each test is parametrized, s
   - no release falls in the_holiday's receipt_day.
 - receipt_day boundary at 02:59 versus 03:00 (A21).
 - The decision rates reproduce a 2% cancel share in every hour and a 3% upgrade share averaged over a regular week (A09, A34).
-- `lognormal_params` recovers the target mean and CV (A15).
-- `staffing` matches the A17 formula, and an invalid configuration raises an error (A17).
+- `lognormal_params` recovers the target mean and CV (A24).
+- `staffing` matches the A17 formula, gives the same c_m for both transfer_regimes, returns 1 when q = 0, and an invalid configuration raises an error (A17).
 
 **`test_routers`** feeds R1–R5 and `group_of` hand-picked values:
 - R1 sends no transfer into the window under no_window;
-- R2 gives continue with delay 1 h when T ≥ 1, and cancel or upgrade according to U;
+- R2 gives continue with delay window_length when T ≥ window_length or the total decision_rate is 0, and cancel or upgrade according to U;
 - an upgrade gets priority 0 and goes to instant_push;
 - a native_instant never enters the window.
 
@@ -572,7 +578,7 @@ There are three files, each with at most two tests. Each test is parametrized, s
 - timestamps never decrease;
 - the no_window combinations have no cancelled transfers.
 
-**`test_review_benchmark`** isolates manual_review inside the full model: no_window, q = 1, constant arrival rates, exponential review times, near-zero screen time. It asserts:
+**`test_review_benchmark`** isolates manual_review inside the full model: no_window, q = 1, constant arrival rates, near-zero screen time, an `offered_load_ratio` override below 1 (so a steady state exists), a short horizon with a warm-up period skipped. Review times are exponential in production (A15), so no test-only distribution is needed. It asserts:
 - the mean manual_review_wait across both classes matches Erlang C for M/M/c within tolerance (with identical exponential service, priority changes who waits but not the total backlog);
 - time-average queue length ≈ arrival rate × mean wait (Little's law);
 - the instant group's mean wait ≤ the standard group's.
@@ -580,10 +586,10 @@ There are three files, each with at most two tests. Each test is parametrized, s
 ### `tests/test_conditions.py`
 
 **`test_extreme_and_trace`** covers degenerate, extreme and hand-traced cases:
-- q = 0 gives no manual_review waits;
-- a very large c_m gives waits ≈ 0;
+- q = 0 gives no manual_review waits (and c_m = 1, from the staffing floor);
+- a very large c_m, obtained by overriding `offered_load_ratio` with a tiny value, gives waits of 0;
 - cancel and upgrade shares of 0 with window_length 0 give the same t_final for every transfer as no_window under the same seed;
-- a **deterministic trace**: a hand-built table of about eight transfers run through `week.run_model` with constant delays, whose every timestamp is compared with hand-computed values. The transfers include a native_instant, a continue, a cancel, an upgrade, a flagged standard transfer waiting behind an instant one, an approval exactly at a release time (the tie rule), and a weekend approval that settles Monday.
+- a **deterministic trace**: a hand-built table of nine transfers run through `week.run_model` (regular transfer_regime, window design_regime, a hand-built `Derived` with c_m = 1 and one release a day at 20:00), whose every timestamp is compared with hand-computed values. The transfers include a native_instant, a continue, a cancel, an upgrade, a flagged standard transfer waiting behind an instant one, an approval exactly at a release time (the tie rule), a weekend approval that settles Monday, a transfer left at the ach_gate at t_end, and one still in its window at t_end.
 
 **`test_reproducibility`**:
 - the same (config, seed) twice gives identical tables;
@@ -634,16 +640,16 @@ Every assumption and the place it takes effect. "No code" means the assumption r
 | A12 | Everything reviewed, after the window | `model.transfer` (screen follows the window for every non-cancelled transfer) |
 | A13 | automated_screen is a pure_delay | `model.transfer` (timeout, no resource); `config.screen_mean` |
 | A14 | Same q for both classes | `arrivals.generate` (`flagged`); `routing.r3_flagged` |
-| A15 | Lognormal review times | `arrivals.generate` (`review_time`); `derived.lognormal_params` |
+| A15 | Exponential review times | `arrivals.generate` (`review_time`); `config.review_mean` |
 | A16 | Instant first, non-preemptive, FIFO within class | `model.ReviewPool`; `routing.r4_priority` |
-| A17 | c_m per transfer_regime from offered_load_ratio 1.2 | `derived.offered_load`, `derived.staffing`; `analysis.paired_differences` (cross-regime caveat) |
+| A17 | One c_m for all combinations, from the regular peak at offered_load_ratio 1.0 | `derived.offered_load`, `derived.staffing`, `derived.peak_offered_load_ratio`; `week.RunInfo` |
 | A18 | Every review approves | No code; `model.transfer` always proceeds to `t_approved` |
 | A19 | No queue size limit | `model.ReviewPool` (unbounded) |
 | A20 | Releases from the release_calendar | `calendar.release_calendar`; `model.ACHGate` |
 | A21 | Next-day settlement at 08:30 | `calendar.receipt_day`, `calendar.release_calendar`, `calendar.settlement_time` |
 | A22 | No settlement on weekends or the_holiday | `calendar.is_banking_day`, `calendar.release_calendar` |
 | A23 | Releases have no size limit | `model.ACHGate` (shared event releases everyone) |
-| A24 | Random posting_delay | `arrivals.generate` (`posting_delay`); `model.transfer` |
+| A24 | Random posting_delay | `arrivals.generate` (`posting_delay`); `derived.lognormal_params`; `model.transfer` |
 | A25 | No ACH returns | No code |
 | A26 | instant_push is a pure_delay | `model.transfer` (timeout, no resource) |
 | A27 | Shifted lognormal push time | `arrivals.generate` (`push_time`); `config` push parameters |
@@ -671,7 +677,7 @@ These inputs have evidence_basis Unknown, or a form the assumptions leave open. 
 | k_U | `config` | A34; must be > 1 |
 | Screen time distribution and mean | `config`, `arrivals` | A13 says about 1 s; the distribution is not stated (default: exponential, mean 1 s) |
 | q | `config` | A14 |
-| Review mean and CV | `config` | A15 |
+| Review mean | `config` | A15 (exponential, so the CV is fixed at 1) |
 | release_clock_times | `config` | A20; FedACH deadlines are the candidates |
 | Posting delay distribution, mean and CV | `config`, `arrivals` | A24 says "short random"; default lognormal |
 | Push median and 99th percentile | `config` | A27 |
@@ -679,13 +685,19 @@ These inputs have evidence_basis Unknown, or a form the assumptions leave open. 
 
 ---
 
-## 11. Open decisions
+## 11. Decisions (resolved in Phase 0, 2026-12-01)
 
-These affect how `metrics.py` is written. Settle them before coding, and record the choices here and in `research_questions_and_metrics.md`.
+These were open before coding. They are recorded here and in `research_questions_and_metrics.md`.
 
-1. **Q1(iii) population.** The wait of a transfer still in an instant_queue or standard_queue at t_end is incomplete. Should the average cover reviews started by t_end, or only completed transfers?
-2. **Q1(iv) and undetermined groups.** A standard_arrival still in its window at t_end has `group = -1`. Should it count under the standard group, or be reported as its own count?
-3. **The ach_gate tie rule.** `model.ACHGate` implements "approval at t ≤ t_rel catches the release" (Section 6). Confirm this is the intended rule; the deterministic trace tests it.
+1. **Q1(iii) population.** The average covers every flagged instant- or standard-group transfer whose manual_review **finished** by t_end (`t_approved ≤ t_end`), whether it is completed, at the ach_gate or in instant_push. Transfers still queued or still under review at t_end are excluded (at most c_m are excluded for being under review; the queued ones show in Q1(iv)).
+2. **Q1(iv) and undetermined groups.** A standard_arrival still in its window at t_end (`group = -1`) is not counted under any group. It is reported as its own count, `in_window_at_t_end` (Q1(vii)). To compare design_regimes fairly, compare window standard in_system + in_window_at_t_end against no_window standard in_system.
+3. **The ach_gate tie rule.** Approval at t ≤ t_rel catches the release, as `model.ACHGate` implements it. The deterministic trace tests it.
+4. **Events at exactly t_end.** `env.run(until=t_end)` does not process events scheduled at exactly t_end, so a `t_final` equal to t_end would not be recorded. This has probability zero in a real run and is accepted; the deterministic trace keeps every event away from t_end.
+5. **Staffing floor.** c_m = max(1, …), so q = 0 is a valid configuration (A17).
+6. **Large c_m in tests.** Obtained by overriding `offered_load_ratio`; there is no c_m override.
+7. **Review times (A15).** Exponential in every run; `review_cv` is removed.
+8. **Staffing across combinations (A17).** One c_m for all four combinations, set from the regular transfer_regime's peak_hour at offered_load_ratio 1.0. The holiday peak ratio is a result.
+9. **window_length = 0 check.** Kept. R2 uses `window_length`, not a hard-coded 1 h, and a zero total decision_rate means continue.
 
 ---
 
