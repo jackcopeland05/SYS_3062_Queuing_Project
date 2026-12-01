@@ -115,6 +115,7 @@ This document states, in prose, the six verification tests that the code must pa
 
 **Inputs.**
 - regular transfer_regime, no_window, q = 1, every hour-of-day and day-of-week factor set to 1. The arrival rate is then constant at λ = lam_standard + lam_instant, at full default volume.
+- `m_H` = 1.0 (added in Phase 3, 2026-12-01). `staffing` also checks the holiday transfer_regime's weekly mean load against c_m. With flat factors and the default m_H = 1.3, that mean is about 1.098 a, which exceeds c_m ≈ a + √a, so the configuration would be rejected before the run. m_H has no effect on this regular-regime run itself; `validate` requires m_H > 1 only in the holiday transfer_regime.
 - `screen_mean` = 1e-6 h, so arrivals to manual_review are still Poisson.
 - Offered load a = λ · review_mean. `offered_load_ratio` is set to a / (a + √a). This gives c_m ≈ a + √a and a probability of waiting of about 0.2, so the test checks real queueing rather than an almost-empty queue. In this staffing regime the queue settles within a few review times, which keeps the run short.
 - Warm-up W = 10 × review_mean, measurement window M = 50 × review_mean, horizon W + M + 5 × review_mean = 65 × review_mean (≤ 6 h; see the runtime budget). The tail ensures every measured transfer has started review.

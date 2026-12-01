@@ -4,6 +4,8 @@ Defaults copy documentation/standin_inputs.json. Times are hours; clock times
 are hours past midnight ET. Imports nothing from the project.
 """
 
+import hashlib
+import json
 import math
 from dataclasses import dataclass, fields
 
@@ -160,3 +162,13 @@ def validate(cfg):
 
     if errors:
         raise ValueError("invalid Config: " + "; ".join(errors))
+
+
+def config_hash(cfg):
+    """SHA-256 fingerprint of every Config field, serialized as sorted JSON.
+
+    Equal configs give equal hashes; changing any field changes the hash.
+    """
+    values = {f.name: getattr(cfg, f.name) for f in fields(cfg)}
+    text = json.dumps(values, sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

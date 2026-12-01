@@ -94,11 +94,24 @@ PHASE 4: OUTPUTS
 
 14. venmo_sim/metrics.py    one function per metric, using the Phase 0
                             decisions
-15. venmo_sim/io.py         JSON study loading, Parquet writing, config_hash
+15. venmo_sim/io.py         JSON study loading, Parquet writing. config_hash
+                            already exists in config.py (moved there in
+                            Phase 3); io imports it from config.
 
     CHECKPOINT: write test_reproducibility (tests/test_conditions.py), which
     needs config_hash. Recompute a few metrics by hand from a small saved
     table.
+
+    DEFERRED FROM PHASE 3 (add these once metrics.py exists):
+      - test_extreme_and_trace, case 5a (tests/test_conditions.py): add the
+        check that Q1(iii) (metrics.mean_manual_review_wait) is reported as
+        undefined with a count of 0 when q = 0 (test_conditions.md, Case 5a).
+      - test_review_benchmark, Little's law (tests/test_model.py): replace the
+        queue lengths the test computes from the [t_screen_end, t_mr_start)
+        intervals with metrics.queue_length_series.
+      - The trace's expected metrics (test_conditions.md, Case 5d, "Expected
+        metrics from the trace") are the hand-computed values to check
+        metrics.py against.
 
 
 PHASE 5: EXPERIMENT PIPELINE

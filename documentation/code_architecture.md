@@ -123,8 +123,8 @@ Layer 2:                        calendar ─► config
 Layer 3:                        derived ─► config, calendar
 Layer 4:                        arrivals ─► config, derived, calendar, rng, table
                                 routing  ─► config, table (reads a Derived passed in)
-Layer 5:                        model ─► routing, table, eventlog, derived
-Layer 6:                        week ─► config, derived, calendar, rng, arrivals, model, table
+Layer 5:                        model ─► routing, table, eventlog, derived, calendar
+Layer 6:                        week ─► config, derived, rng, arrivals, model, table, eventlog
                                 metrics ─► table, config
 Layer 7:                        io ─► config, table
 Layer 8:                        experiment ─► config, io, week, metrics
@@ -138,7 +138,8 @@ Each column of the `TransferTable` has exactly one writer. Everything else only 
 | Writer | Columns |
 |---|---|
 | `arrivals.generate` | `t0`, `original_class`, `E_window`, `U_window`, `screen_time`, `flagged`, `review_time`, `push_time`, `posting_delay` |
-| `model.transfer` | `window_outcome`, `t_window_end`, `current_class`, `group`, `t_screen_end`, `t_mr_start`, `t_approved`, `t_release`, `t_settlement`, `t_final` |
+| `model.transfer` | `window_outcome`, `t_window_end`, `current_class`, `group`, `t_screen_end`, `t_mr_start`, `t_approved`, `t_final` (instant group only) |
+| `model.ACHGate` | `t_release`, `t_settlement`, `t_final` (standard group only; vectorized at each release, Phase 3) |
 | `week.status_at` | `status` |
 
 ---
@@ -275,6 +276,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
   - **Economics:** `instant_cost = 0.20` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 5.00` (A30, A36).
 - Module constants for calendar facts (`HOURS_PER_WEEK`, `START_WEEKDAY`, …) and regime names (`WINDOW`, `NO_WINDOW`, `REGULAR`, `HOLIDAY`).
 - `build_combination(design_regime, transfer_regime, overrides) -> Config`: rejects unknown override keys, converts lists to tuples, accepts `day_of_week_factor` as a `{"Mon": …}` dict, and always calls `validate`.
+- `config_hash(cfg) -> str`: SHA-256 of the config's fields serialized as sorted JSON (standard library only). It is stored with every result so any number can be traced to its exact inputs. Moved here from `io.py` in Phase 3 so `week.RunInfo` can hold it without importing a higher layer.
 - `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 (A09; the per-hour check is in `derived.decision_rates`), negative shares, non-positive means or CVs, a negative `window_length`, `m_H ≤ 1` in the holiday transfer_regime (A02), `k_U < 1` (A34; k_U = 1 is allowed as a no-calendar-effect sensitivity_run), `horizon_hours` outside (0, 168], a non-whole-hour `t_start_clock`, an unknown design_regime. Shares of exactly 0 and `window_length = 0` are allowed (used by `test_extreme_and_trace`).
 
 **Interacts with:** read by every other module; built by `experiment.py` from a study.
@@ -396,10 +398,11 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
   - Service is never interrupted (non-preemptive).
   - The two queues of the diagram, instant_queue and standard_queue, are the two priority levels of this one resource.
   - The queue has no size limit, and no transfer leaves it early (A16, A17, A19, A05).
-- **`ACHGate`**: a process that steps through `derived.release_times`.
-  - Waiting transfers call `gate.wait()`, which returns the current shared release event.
-  - At each release time the gate fires that event with the release's settlement time as its value, then replaces it with a fresh one. Everyone waiting leaves at once, with no cap (A20, A23).
-  - **Tie rule:** the gate takes one zero-delay step at each release time before firing. A transfer approved at exactly the release time therefore joins that release (approval at t ≤ t_rel catches it).
+- **`ACHGate`** (vectorized, Phase 3): a process that steps through `derived.release_times`.
+  - An approved standard-group transfer calls `gate.join(i)`, which adds its row to a waiting list; its process then ends.
+  - At each release the gate writes, for every waiting row at once: `t_release` = the release time; `t_settlement` = the release's settlement time (recorded at the release even if it falls after t_end, since it is fixed then); `t_final` = settlement + `posting_delay`, **only where that is before t_end** (otherwise NaN, "not reached"; strict `<` matches decision 4). Everyone waiting leaves at once, with no cap (A20, A23, A24).
+  - Why vectorized: it frees the millions of processes that would otherwise sleep over the weekend until settlement, saving memory and events. Cost: when the event log is on, a standard transfer's `final` row is recorded at the release with its future time, so the log is out of time order until sorted, and that row's queue counts are a snapshot from the release.
+  - **Tie rule:** the gate takes one zero-delay step at each release time before releasing. A transfer approved at exactly the release time therefore joins that release (approval at t ≤ t_rel catches it).
 - **`source(env, table)`**: for each row i in t0 order, waits until `t0[i]` and starts `transfer(i)`.
 - **`transfer(i)`**: the route of one transfer, in the diagram's order. It reads inputs from row i and writes each timestamp to row i as it is reached.
   1. **R1:** `routing.r1_enters_window` decides whether the transfer enters the window (A06, A11).
@@ -409,7 +412,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
   5. **R3 and manual_review:** if flagged (A14), the transfer requests a reviewer from `ReviewPool` with priority from `routing.r4_priority` (A16). When a reviewer is free it records `t_mr_start`, then waits `review_time` (A15).
   6. **Approval:** records `t_approved`. Every review approves (A18).
   7. **R5, instant:** waits `push_time` and records `t_final` (A26–A28).
-  8. **R5, standard:** waits on `gate.wait()`. At the release it records `t_release` and `t_settlement`, waits until settlement plus `posting_delay`, and records `t_final` (A20–A24).
+  8. **R5, standard:** calls `gate.join(i)` and ends. The `ACHGate` writes `t_release`, `t_settlement` and `t_final` at the release (A20–A24).
 
 - **Event log (optional).** If a log is passed, `transfer` also calls `log.record(...)` at each step. With no log, nothing is recorded.
 
@@ -433,13 +436,13 @@ The automated_screen has no resource because it never queues (A13). instant_push
 **Purpose.** Runs one replication of one combination from start to finish.
 
 **Functions.**
-- `simulate(cfg, rep, event_log=False, check=False) -> (TransferTable, RunInfo)`:
+- `simulate(cfg, rep, event_log=False, check=False) -> (TransferTable, RunInfo, EventLog | None)`:
   1. `derived.compute(cfg)`;
   2. `rng.make_streams(cfg.base_seed, rep)`;
   3. `arrivals.generate(...)`;
   4. `run_model(...)`.
 
-  `RunInfo` holds the seed, the replication, c_m, the peak offered_load_ratio of this run's transfer_regime, and the config hash.
+  `RunInfo` holds the seed, the replication, c_m, the peak offered_load_ratio of this run's transfer_regime, and the config hash (`config.config_hash`). The third value is the event log, or `None` unless `event_log=True`.
 - `run_model(cfg, derived, table, log=None, check=False) -> TransferTable`:
   1. creates a SimPy `Environment`;
   2. calls `model.build`;
@@ -462,7 +465,9 @@ The automated_screen has no resource because it never queues (A13). instant_push
 **Purpose.** An optional log recorded as the simulation runs, for verification runs only (deterministic traces, following individual transfers, plotting queue lengths). Production studies leave it off.
 
 **Contents.**
-- `EventLog.record(t, transfer_id, event, station, current_class, n_instant_queue, n_standard_queue, n_busy)`: appends to plain lists.
+- `EventLog.record(t, transfer_id, event, station, current_class, n_instant_queue, n_standard_queue, n_busy)`: appends to plain lists. Queue counts are taken just after the event.
+- Events, each matching one timestamp column: `arrive` (t0), `window_end` (window closed by continue or upgrade; current_class says which), `cancel` (window closed by cancel; exit), `screen_end` (automated_screen done; flagged transfers join a queue), `mr_start` (a reviewer starts), `approved` (review complete), `release` (left the ach_gate; settlement fixed), `final` (funds_available; exit).
+- Stations: `arrival`, `window`, `automated_screen`, `manual_review`, `instant_push`, `ach_gate`, `posting`.
 - `EventLog.to_frame()`.
 
 **Interacts with:** created by `week` when `event_log=True`; written by `model.transfer`; saved by `io`.
@@ -504,7 +509,7 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 
 **Functions.**
 - `load_study(path) -> dict`: reads and validates a study `.json` file using the standard-library `json` module.
-- `config_hash(cfg) -> str`: SHA-256 of the config's fields serialized as sorted JSON. It is stored with every result so any number can be traced to its exact inputs.
+- `config_hash` lives in `config.py` (moved in Phase 3); `io` imports it from there.
 - `write_summary(row, study, task)`: writes one row to `results/<study>/summary_<task>.parquet`. Each task writes its own file, so parallel Slurm tasks never write to the same file.
 - `write_table(table, study, task)` and `write_event_log(log, study, task)`.
 - `read_summaries(study) -> pandas.DataFrame`.
@@ -650,8 +655,8 @@ Every assumption and the place it takes effect. "No code" means the assumption r
 | A20 | Releases from the release_calendar | `calendar.release_calendar`; `model.ACHGate` |
 | A21 | Next-day settlement at 08:30 | `calendar.receipt_day`, `calendar.release_calendar`, `calendar.settlement_time` |
 | A22 | No settlement on weekends or the_holiday | `calendar.is_banking_day`, `calendar.release_calendar` |
-| A23 | Releases have no size limit | `model.ACHGate` (shared event releases everyone) |
-| A24 | Random posting_delay | `arrivals.generate` (`posting_delay`); `derived.lognormal_params`; `model.transfer` |
+| A23 | Releases have no size limit | `model.ACHGate` (each release takes the whole waiting list) |
+| A24 | Random posting_delay | `arrivals.generate` (`posting_delay`); `derived.lognormal_params`; `model.ACHGate` |
 | A25 | No ACH returns | No code |
 | A26 | instant_push is a pure_delay | `model.transfer` (timeout, no resource) |
 | A27 | Shifted lognormal push time | `arrivals.generate` (`push_time`); `config` push parameters |
@@ -694,7 +699,7 @@ These were open before coding. They are recorded here and in `research_questions
 1. **Q1(iii) population.** The average covers every flagged instant- or standard-group transfer whose manual_review **finished** by t_end (`t_approved ≤ t_end`), whether it is completed, at the ach_gate or in instant_push. Transfers still queued or still under review at t_end are excluded (at most c_m are excluded for being under review; the queued ones show in Q1(iv)).
 2. **Q1(iv) and undetermined groups.** A standard_arrival still in its window at t_end (`group = -1`) is not counted under any group. It is reported as its own count, `in_window_at_t_end` (Q1(vii)). To compare design_regimes fairly, compare window standard in_system + in_window_at_t_end against no_window standard in_system.
 3. **The ach_gate tie rule.** Approval at t ≤ t_rel catches the release, as `model.ACHGate` implements it. The deterministic trace tests it.
-4. **Events at exactly t_end.** `env.run(until=t_end)` does not process events scheduled at exactly t_end, so a `t_final` equal to t_end would not be recorded. This has probability zero in a real run and is accepted; the deterministic trace keeps every event away from t_end.
+4. **Events at exactly t_end.** `env.run(until=t_end)` does not process events scheduled at exactly t_end, so a `t_final` equal to t_end would not be recorded. This has probability zero in a real run and is accepted; the deterministic trace keeps every event away from t_end. The vectorized `ACHGate` follows the same rule: it writes a standard transfer's `t_final` only if it is strictly before t_end.
 5. **Staffing floor.** c_m = max(1, …), so q = 0 is a valid configuration (A17).
 6. **Large c_m in tests.** Obtained by overriding `offered_load_ratio`; there is no c_m override.
 7. **Review times (A15).** Exponential in every run; `review_cv` is removed.
