@@ -49,8 +49,17 @@ PHASE 1: FOUNDATION (no SimPy yet)             DONE December 1, 2026
     so it is tested before anything is built on top of it.
 
 
-PHASE 2: INPUTS AND DECISIONS
+PHASE 2: INPUTS AND DECISIONS                  DONE December 1, 2026
 -----------------------------
+    Done: items 8-10 and the checkpoint (9 cases of test_routers pass;
+    27 in the suite). The volume check was a one-off script, not a test:
+    a full week in each transfer_regime matched the rate_table (every
+    hourly |z| <= 4, chi-square p > 0.001), with flagged share and every
+    birth-column mean within |z| <= 4 of its target; generate takes about
+    3 s for 10.5 million transfers. Signature changed: nhpp takes
+    horizon. A run with a shorter horizon gets exactly the first rows of
+    the full week (code_architecture.md, arrivals.py). routing imports
+    config for the WINDOW name.
 
  8. venmo_sim/rng.py        streams and SeedSequence tree
  9. venmo_sim/arrivals.py   NHPP arrivals; every per-transfer draw at birth

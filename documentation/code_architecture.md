@@ -122,7 +122,7 @@ Layer 1:                        config ─► (nothing)
 Layer 2:                        calendar ─► config
 Layer 3:                        derived ─► config, calendar
 Layer 4:                        arrivals ─► config, derived, calendar, rng, table
-                                routing  ─► table, derived
+                                routing  ─► config, table (reads a Derived passed in)
 Layer 5:                        model ─► routing, table, eventlog, derived
 Layer 6:                        week ─► config, derived, calendar, rng, arrivals, model, table
                                 metrics ─► table, config
@@ -326,7 +326,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 **Purpose.** Builds the random-number tree that makes crn work.
 
 **Functions.**
-- `STREAMS = ["arrivals_standard", "arrivals_instant", "window", "screen", "flag", "review", "push", "posting"]`: one stream per random input, matching the list in A33.
+- `STREAMS = ("arrivals_standard", "arrivals_instant", "window", "screen", "flag", "review", "push", "posting")`: one stream per random input, matching the list in A33. The order is fixed: a stream's seed depends on its position.
 - `make_streams(base_seed, rep) -> dict[str, np.random.Generator]`: `SeedSequence(base_seed)` → spawned child for replication `rep` → one grandchild per stream. Replication r receives identical generators in every combination.
 
 **Interacts with:** called by `week.simulate`; the generators go only to `arrivals.generate`.
@@ -346,20 +346,20 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
 **Purpose.** Creates the week's transfers and draws all of their randomness up front. It is the only module that consumes random numbers.
 
 **Functions.**
-- `nhpp(rng, rates_per_hour) -> times[]`: an exact piecewise-constant non-homogeneous Poisson process. For each hour: N ~ Poisson(λ_h × 1 h), then N uniform times within that hour, sorted (A01, A02).
+- `nhpp(rng, rates_per_hour, horizon) -> times[]`: an exact piecewise-constant non-homogeneous Poisson process on [0, horizon). It draws N_h ~ Poisson(λ_h × 1 h) for all 168 hours first, then N_h uniform times within each hour, in hour order, only for hours before the horizon, sorted (A01, A02).
 - `generate(cfg, derived, streams) -> TransferTable`:
   1. Generates standard_arrivals and native_instant arrivals from their own streams, so the two processes are independent (A01).
   2. Merges them in t0 order.
   3. Sets `original_class`. Class does not depend on any wait (A03).
   4. Draws every per-transfer input as one array per stream, in t0 order:
-     - `E_window ~ Exp(1)` and `U_window ~ U(0, 1)` (A08);
-     - `screen_time` (A13);
-     - `flagged ~ Bernoulli(q)` (A14);
+     - `E_window ~ Exp(1)` and `U_window ~ U(0, 1)`, drawn from the `window` stream as one uniform pair per transfer, with E = −ln(1 − u) (A08);
+     - `screen_time ~ Exponential(mean = screen_mean)` (A13);
+     - `flagged = U < q` with one U(0, 1) per transfer from the `flag` stream, so raising q in a sensitivity_run flags a superset of the same transfers (A14);
      - `review_time ~ Exponential(mean = review_mean)` (A15);
      - `push_time = shift + lognormal` (A27);
      - `posting_delay ~ lognormal` (A24).
 
-  Inputs are drawn for every transfer even if they will go unused (for example `review_time` for an unflagged transfer). That way transfer *k* receives the same values in every combination (A33).
+  Inputs are drawn for every transfer even if they will go unused (for example `review_time` for an unflagged transfer). That way transfer *k* receives the same values in every combination (A33). Because every stream is consumed in t0 order, one value or pair per transfer, a run with a shorter horizon receives exactly the first rows of the full week's table (checked in Phase 2).
 
 **Interacts with:** reads `config`, `derived` and `calendar.rate_table`; receives generators from `rng`; returns the table to `week`.
 

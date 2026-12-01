@@ -1,6 +1,6 @@
-"""Test 1 (test_calendar_and_parameters) of documentation/test_conditions.md.
+"""Tests 1 (test_calendar_and_parameters) and 2 (test_routers) of documentation/test_conditions.md.
 
-test_routers (Test 2) is added in Phase 2. Every case here is exact.
+Every case here is exact.
 """
 
 import json
@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from venmo_sim import calendar, derived
-from venmo_sim.config import (DAY_NAMES, HOLIDAY, REGULAR, WINDOW, Config,
-                              build_combination)
+from venmo_sim import calendar, derived, routing
+from venmo_sim.config import (DAY_NAMES, HOLIDAY, NO_WINDOW, REGULAR, WINDOW,
+                              Config, build_combination)
+from venmo_sim.table import Class, Group, Outcome
 
 STANDIN = Path(__file__).resolve().parents[1] / "documentation" / "standin_inputs.json"
 EXACT = 1e-12
@@ -203,3 +204,75 @@ CASES = {name[len("case_"):]: fn for name, fn in globals().items() if name.start
 @pytest.mark.parametrize("case", list(CASES))
 def test_calendar_and_parameters(case):
     CASES[case]()
+
+
+# --- Test 2: routers (A06-A12, A14, A16) ------------------------------------
+
+def rates(alpha, upsilon):
+    """A hand-built Derived with constant decision_rates; only R2 reads it."""
+    empty = np.array([])
+    return derived.Derived(
+        cancel_rate=np.full(168, float(alpha)), upgrade_rate=np.full(168, float(upsilon)),
+        c_m=1, peak_offered_load_ratio=0.0, posting_mu=0.0, posting_sigma=0.0,
+        release_times=empty, settlement_times=empty)
+
+
+def router_r1():
+    assert not routing.r1_enters_window(Class.STANDARD, NO_WINDOW)
+    assert not routing.r1_enters_window(Class.INSTANT, NO_WINDOW)
+    assert routing.r1_enters_window(Class.STANDARD, WINDOW)
+    assert not routing.r1_enters_window(Class.INSTANT, WINDOW)
+
+
+def router_r2_cancel():
+    assert routing.r2_window_outcome(0.5, 0.25, 0, rates(0.5, 0.5), 1.0) == (0.5, Outcome.CANCEL)
+
+
+def router_r2_upgrade():
+    assert routing.r2_window_outcome(0.5, 0.75, 0, rates(0.5, 0.5), 1.0) == (0.5, Outcome.UPGRADE)
+
+
+def router_r2_decision_at_window_length_continues():
+    assert routing.r2_window_outcome(1.0, 0.25, 0, rates(0.5, 0.5), 1.0) == (1.0, Outcome.CONTINUE)
+
+
+def router_r2_late_decision_continues():
+    assert routing.r2_window_outcome(3.0, 0.25, 0, rates(0.5, 0.5), 1.0) == (1.0, Outcome.CONTINUE)
+
+
+def router_r2_zero_rates_continue():
+    for E in (0.0, 0.5, 3.0):
+        assert routing.r2_window_outcome(E, 0.25, 0, rates(0, 0), 1.0) == (1.0, Outcome.CONTINUE)
+        assert routing.r2_window_outcome(E, 0.25, 0, rates(0, 0), 0.0) == (0.0, Outcome.CONTINUE)
+
+
+def router_r3():
+    assert routing.r3_flagged(True) is True
+    assert routing.r3_flagged(False) is False
+    assert routing.r3_flagged(np.bool_(True)) is True
+
+
+def router_r4_r5():
+    # An upgrade joins the instant group with current_class instant (A10),
+    # so it gets priority 0 and goes to instant_push like a native_instant.
+    assert routing.group_of(Class.STANDARD, Outcome.UPGRADE) == Group.INSTANT
+    assert routing.r4_priority(Class.INSTANT) == 0
+    assert routing.r5_is_instant(Class.INSTANT)
+    assert routing.r4_priority(Class.STANDARD) == 1
+    assert not routing.r5_is_instant(Class.STANDARD)
+
+
+def router_group_of():
+    assert routing.group_of(Class.INSTANT, Outcome.NONE) == Group.INSTANT
+    assert routing.group_of(Class.STANDARD, Outcome.UPGRADE) == Group.INSTANT
+    assert routing.group_of(Class.STANDARD, Outcome.CONTINUE) == Group.STANDARD
+    assert routing.group_of(Class.STANDARD, Outcome.NONE) == Group.STANDARD
+    assert routing.group_of(Class.STANDARD, Outcome.CANCEL) == Group.CANCELLED
+
+
+ROUTER_CASES = {name[len("router_"):]: fn for name, fn in globals().items() if name.startswith("router_")}
+
+
+@pytest.mark.parametrize("case", list(ROUTER_CASES))
+def test_routers(case):
+    ROUTER_CASES[case]()
