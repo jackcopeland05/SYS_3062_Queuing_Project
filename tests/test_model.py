@@ -1,8 +1,4 @@
-"""Tests 3 (test_conservation) and 4 (test_review_benchmark) of documentation/test_conditions.md.
-
-Little's law here is computed from the table's queue intervals. Phase 4 switches
-it to metrics.queue_length_series once metrics.py exists.
-"""
+"""Tests 3 (test_conservation) and 4 (test_review_benchmark) of documentation/test_conditions.md."""
 
 import math
 
@@ -11,7 +7,7 @@ import pytest
 from scipy import stats
 from tqdm import tqdm
 
-from venmo_sim import week
+from venmo_sim import metrics, week
 from venmo_sim.config import (DESIGN_REGIMES, HOURS_PER_DAY, DAYS_PER_WEEK, NO_WINDOW,
                               REGULAR, TRANSFER_REGIMES, Config, build_combination)
 from venmo_sim.table import Class, Group, Outcome, Status
@@ -37,7 +33,7 @@ def test_conservation(design_regime, transfer_regime):
         assert sum(np.count_nonzero(rows & (tb.status == s)) for s in statuses) == np.count_nonzero(rows)
 
     undetermined = tb.group == Group.UNDETERMINED
-    in_window_at_t_end = np.count_nonzero((tb.status == Status.IN_SYSTEM) & undetermined)
+    in_window_at_t_end = metrics.in_window_at_t_end(tb)
     if design_regime == NO_WINDOW:
         assert not (tb.group == Group.CANCELLED).any()
         assert (tb.window_outcome == Outcome.NONE).all()
@@ -98,7 +94,7 @@ def benchmark():
     waits = tb.t_mr_start[measured] - tb.t_screen_end[measured]
     batch = np.floor((tb.t_screen_end[measured] - start) / (MEASURE * rm / N_BATCHES)).astype(int)
     batch = np.minimum(batch, N_BATCHES - 1)     # rounding at the window's right edge
-    return {"tb": tb, "c_m": info.c_m, "lam": lam, "mu": 1 / rm, "a": a,
+    return {"tb": tb, "t_end": cfg.horizon_hours, "c_m": info.c_m, "lam": lam, "mu": 1 / rm, "a": a,
             "start": start, "end": end, "measured": measured, "waits": waits, "batch": batch}
 
 
@@ -119,12 +115,8 @@ def check_erlang_c_probability_of_waiting(b):
 
 
 def check_littles_law(b):
-    tb = b["tb"]
-    entered = ~np.isnan(tb.t_screen_end)
-    queue_start = tb.t_screen_end[entered]
-    queue_end = np.where(np.isnan(tb.t_mr_start[entered]), b["end"], tb.t_mr_start[entered])
-    overlap = np.clip(np.minimum(queue_end, b["end"]) - np.maximum(queue_start, b["start"]), 0, None)
-    mean_in_queue = overlap.sum() / (b["end"] - b["start"])
+    series = metrics.queue_length_series(b["tb"], b["t_end"])
+    mean_in_queue = sum(metrics.time_average_queue_length(series, b["start"], b["end"]))
     expected = b["lam"] * b["waits"].mean()
     assert abs(mean_in_queue - expected) <= LITTLE_TOL * expected, (mean_in_queue, expected)
 

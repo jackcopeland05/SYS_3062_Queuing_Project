@@ -41,7 +41,7 @@ class Config:
     design_regime: str = WINDOW                  # A06, A33
     transfer_regime: str = REGULAR               # A02, A33
     t_start_clock: float = 17.0                  # A32: Friday 17:00 ET
-    horizon_hours: float = 168                   # A32: t_end
+    horizon_hours: float = 168.0                 # A32: t_end
     holiday_day_index: int = 3                   # A22, A32: the_holiday is the first Monday
     base_seed: int = 20261130                    # A33
 
@@ -164,11 +164,21 @@ def validate(cfg):
         raise ValueError("invalid Config: " + "; ".join(errors))
 
 
+def _canonical(field, value):
+    """Float fields as float and tuple fields as float lists, so 168 and 168.0 hash alike."""
+    if field.type is float:
+        return float(value)
+    if field.type is tuple:
+        return [float(x) for x in value]
+    return value
+
+
 def config_hash(cfg):
     """SHA-256 fingerprint of every Config field, serialized as sorted JSON.
 
-    Equal configs give equal hashes; changing any field changes the hash.
+    Equal configs give equal hashes (ints given for float fields count as
+    floats); changing any field changes the hash.
     """
-    values = {f.name: getattr(cfg, f.name) for f in fields(cfg)}
+    values = {f.name: _canonical(f, getattr(cfg, f.name)) for f in fields(cfg)}
     text = json.dumps(values, sort_keys=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

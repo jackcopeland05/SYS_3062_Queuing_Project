@@ -1,19 +1,17 @@
-"""Test 5 (test_extreme_and_trace) of documentation/test_conditions.md.
+"""Tests 5 (test_extreme_and_trace) and 6 (test_reproducibility) of documentation/test_conditions.md."""
 
-Test 6 (test_reproducibility) is added in Phase 4. So is the 5a check that
-Q1(iii) is reported as undefined with a count of 0, which needs metrics.py.
-"""
-
+import dataclasses
 import math
 
 import numpy as np
 import pytest
 from tqdm import tqdm
 
-from venmo_sim import calendar, derived, week
-from venmo_sim.config import NO_WINDOW, REGULAR, WINDOW, build_combination
+from venmo_sim import arrivals, calendar, derived, metrics, rng, week
+from venmo_sim.config import (DESIGN_REGIMES, FIELD_NAMES, NO_WINDOW, REGULAR, TRANSFER_REGIMES,
+                              WINDOW, Config, build_combination, config_hash)
 from venmo_sim.eventlog import EventLog
-from venmo_sim.table import Class, Group, Outcome, Status, allocate
+from venmo_sim.table import Class, Group, Outcome, Status, TransferTable, allocate
 
 HORIZON = 6.0      # Friday 17:00 to 23:00 (runtime budget)
 REP = 0
@@ -33,6 +31,9 @@ def case_5a_q_zero():
     assert info.c_m == 1
     assert not table.flagged.any()
     assert np.isnan(table.t_mr_start).all()
+    for group in (Group.INSTANT, Group.STANDARD):      # Q1(iii) undefined, count 0
+        mean, n = metrics.mean_manual_review_wait(table, group, HORIZON)
+        assert math.isnan(mean) and n == 0
 
 
 # --- Case 5b: very large c_m ------------------------------------------------
@@ -145,6 +146,27 @@ def case_5d_deterministic_trace():
     assert table.current_class[1] == Class.INSTANT
     assert table.current_class[8] == -1
 
+    # Expected metrics from the trace (test_conditions.md, Case 5d), computed by hand.
+    row = metrics.compute(table, cfg, trace_derived())
+    expected = {
+        "n_completed_standard": 3, "n_completed_instant": 3,
+        "mean_ttf_standard": 37.125, "mean_ttf_instant": 0.8125,
+        "mean_manual_review_wait_instant": 0.0625, "n_manual_review_wait_instant": 2,
+        "mean_manual_review_wait_standard": 0.875, "n_manual_review_wait_standard": 1,
+        "in_system_instant": 0, "in_system_standard": 1, "in_window_at_t_end": 1,
+        "n_cancels": 1, "n_upgrades": 1,
+        "standard_cost": 3 * 0.0035, "instant_cost": 3 * 0.20,
+        "instant_revenue": 3 * 5.00, "instant_profit": 3 * 5.00 - 3 * 0.20,
+        "n_standard_arrivals": 7, "n_native_instant": 2,
+        "utilization": 1.5 / 168,
+        "mean_instant_queue": 0.125 / 168, "mean_standard_queue": 0.875 / 168,
+        "max_instant_queue": 1, "max_standard_queue": 1,
+    }
+    for name, want in expected.items():
+        assert abs(row[name] - want) <= TRACE_TOL, f"{name}: got {row[name]}, expected {want}"
+    counts = np.bincount(table.status, minlength=3)
+    assert (counts[Status.COMPLETED], counts[Status.CANCELLED], counts[Status.IN_SYSTEM]) == (6, 1, 2)
+
 
 CASES = {name[len("case_"):]: fn for name, fn in globals().items() if name.startswith("case_")}
 
@@ -152,3 +174,73 @@ CASES = {name[len("case_"):]: fn for name, fn in globals().items() if name.start
 @pytest.mark.parametrize("case", list(CASES))
 def test_extreme_and_trace(case):
     CASES[case]()
+
+
+# --- Test 6: reproducibility (A33) ------------------------------------------
+
+BIRTH_COLUMNS = ("t0", "original_class", "E_window", "U_window", "screen_time", "flagged",
+                 "review_time", "push_time", "posting_delay")
+
+
+def birth_table(design_regime, transfer_regime, rep):
+    """Birth columns only: arrivals.generate, without running the model."""
+    cfg = build_combination(design_regime, transfer_regime, {"horizon_hours": HORIZON})
+    return arrivals.generate(cfg, derived.compute(cfg), rng.make_streams(cfg.base_seed, rep))
+
+
+def changed(cfg, name):
+    """cfg with one field changed: the other regime, first tuple element + 1, or number + 1."""
+    value = getattr(cfg, name)
+    if name == "design_regime":
+        value = NO_WINDOW if value == WINDOW else WINDOW
+    elif name == "transfer_regime":
+        value = TRANSFER_REGIMES[1 - TRANSFER_REGIMES.index(value)]
+    elif isinstance(value, tuple):
+        value = (value[0] + 1,) + value[1:]
+    else:
+        value = value + 1
+    return dataclasses.replace(cfg, **{name: value})
+
+
+def repro_same_inputs_same_output(_):
+    first, _ = run(WINDOW)
+    second, _ = run(WINDOW)
+    for f in dataclasses.fields(TransferTable):
+        a, b = getattr(first, f.name), getattr(second, f.name)
+        assert np.array_equal(a, b, equal_nan=a.dtype.kind == "f"), f.name
+
+
+def repro_replications_differ(_):
+    t0_rep0 = birth_table(WINDOW, REGULAR, 0).t0
+    t0_rep1 = birth_table(WINDOW, REGULAR, 1).t0
+    assert t0_rep0.shape != t0_rep1.shape or not np.array_equal(t0_rep0, t0_rep1)
+
+
+def repro_config_hash_unchanged(_):
+    assert config_hash(Config()) == config_hash(Config())
+    assert config_hash(Config(horizon_hours=168)) == config_hash(Config(horizon_hours=168.0))
+
+
+def repro_config_hash_changes(name):
+    cfg = Config()
+    assert config_hash(changed(cfg, name)) != config_hash(cfg), name
+
+
+def repro_crn(transfer_regime):
+    tables = [birth_table(d, transfer_regime, REP) for d in DESIGN_REGIMES]
+    for name in BIRTH_COLUMNS:
+        assert np.array_equal(getattr(tables[0], name), getattr(tables[1], name)), name
+
+
+REPRO_CASES = (
+    [("same_inputs_same_output", None), ("replications_differ", None),
+     ("config_hash_unchanged", None)]
+    + [("config_hash_changes", name) for name in FIELD_NAMES]
+    + [("crn", regime) for regime in TRANSFER_REGIMES]
+)
+
+
+@pytest.mark.parametrize("case, arg", REPRO_CASES,
+                         ids=[c if a is None else f"{c}-{a}" for c, a in REPRO_CASES])
+def test_reproducibility(case, arg):
+    globals()["repro_" + case](arg)

@@ -6,6 +6,8 @@ This document describes the codebase that implements the system model: every fil
 
 Phase 0 revision, 2026-12-01: the open decisions in Section 11 are resolved; A15 is now exponential and A17 uses one c_m for both transfer_regimes. The test conditions are written out in `test_conditions.md`.
 
+Phase 4 revision, 2026-12-01: `metrics.py` and `io.py` are specified as built (Section 6); `config_hash` treats ints in float fields as floats; there is no `read_table`, so saved tables are for inspection only.
+
 ---
 
 ## 1. Design decisions
@@ -101,7 +103,7 @@ model.build(env, ...)  ──►  source process ─► transfer(i) for each row
       ▼
 week.status_at(table, t_end)  ──►  TransferTable (complete)
       │
-      ├──►  metrics.compute(table, cfg)  ──►  summary row (Q1, Q2, supporting)
+      ├──►  metrics.compute(table, cfg, derived)  ──►  summary row (Q1, Q2, supporting)
       │                                          │  io.write_summary()
       │                                          ▼
       │                               results/<study>/summary_<task>.parquet
@@ -276,7 +278,7 @@ The array size is (number of combinations × variants) × R − 1. Run `analysis
   - **Economics:** `instant_cost = 0.20` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 5.00` (A30, A36).
 - Module constants for calendar facts (`HOURS_PER_WEEK`, `START_WEEKDAY`, …) and regime names (`WINDOW`, `NO_WINDOW`, `REGULAR`, `HOLIDAY`).
 - `build_combination(design_regime, transfer_regime, overrides) -> Config`: rejects unknown override keys, converts lists to tuples, accepts `day_of_week_factor` as a `{"Mon": …}` dict, and always calls `validate`.
-- `config_hash(cfg) -> str`: SHA-256 of the config's fields serialized as sorted JSON (standard library only). It is stored with every result so any number can be traced to its exact inputs. Moved here from `io.py` in Phase 3 so `week.RunInfo` can hold it without importing a higher layer.
+- `config_hash(cfg) -> str`: SHA-256 of the config's fields serialized as sorted JSON (standard library only). Float fields are hashed as floats and tuple fields as float lists, so `168` and `168.0` give the same hash (Phase 4; the `horizon_hours` default is `168.0`). It is stored with every result so any number can be traced to its exact inputs. Moved here from `io.py` in Phase 3 so `week.RunInfo` can hold it without importing a higher layer.
 - `validate(cfg)`: rejects impossible inputs before a run. Examples: cancel share + upgrade share ≥ 1 (A09; the per-hour check is in `derived.decision_rates`), negative shares, non-positive means or CVs, a negative `window_length`, `m_H ≤ 1` in the holiday transfer_regime (A02), `k_U < 1` (A34; k_U = 1 is allowed as a no-calendar-effect sensitivity_run), `horizon_hours` outside (0, 168], a non-whole-hour `t_start_clock`, an unknown design_regime. Shares of exactly 0 and `window_length = 0` are allowed (used by `test_extreme_and_trace`).
 
 **Interacts with:** read by every other module; built by `experiment.py` from a study.
@@ -477,15 +479,16 @@ The automated_screen has no resource because it never queues (A13). instant_push
 
 ### `venmo_sim/metrics.py`
 
-**Purpose.** Turns a finished table into the metrics in `research_questions_and_metrics.md`. There is one function per metric, each with a docstring quoting its definition. Because these are functions of a saved table, a definition can change without rerunning the simulation.
+**Purpose.** Turns a finished table into the metrics in `research_questions_and_metrics.md`. There is one function per metric, each with a docstring stating its definition and a comment naming the question it answers. A mean or standard deviation over an empty population is `NaN` (undefined); the summary row carries the matching count beside it.
 
 **Functions.**
 
 | Function | Definition (from the completed table) | Metric |
 |---|---|---|
-| `mean_ttf(table, group)` | mean of `t_final − t0` over `status == COMPLETED`, filtered to the given group (upgrades are in the instant group and are timed from their original t0) | Q1(i), Q1(ii); A10 |
-| `sd_ttf(table, group)` | standard deviation over the same rows | Q1(v), Q1(vi) |
-| `mean_manual_review_wait(table, group)` | mean of `t_mr_start − t_screen_end` over flagged rows in the group with `t_approved ≤ t_end` (review finished), completed or not | Q1(iii) |
+| `n_completed(table, group)` | count of `status == COMPLETED` in the group | supporting (behind Q1(i), (ii), Q2(iii)–(v)) |
+| `mean_ttf(table, group)` | mean of `t_final − t0` over `status == COMPLETED`, filtered to the given group (upgrades are in the instant group and are timed from their original t0); `NaN` if none | Q1(i), Q1(ii); A10 |
+| `sd_ttf(table, group)` | sample standard deviation (ddof = 1) over the same rows; `NaN` if fewer than 2 | Q1(v), Q1(vi) |
+| `mean_manual_review_wait(table, group, t_end) -> (mean, n)` | mean of `t_mr_start − t_screen_end` over flagged rows in the group with `t_approved ≤ t_end` (review finished), completed or not; `(NaN, 0)` when the population is empty (undefined) | Q1(iii) |
 | `in_system_count(table, group)` | count of `status == IN_SYSTEM` in the instant or standard group (rows with group `-1` excluded) | Q1(iv); A32 |
 | `in_window_at_t_end(table)` | count of `status == IN_SYSTEM` with `group == -1` | Q1(vii); A32 |
 | `n_cancels(table)` | count of `group == CANCELLED` | Q2(i) |
@@ -495,8 +498,11 @@ The automated_screen has no resource because it never queues (A13). instant_push
 | `instant_revenue(table, cfg)` | completed instant-group rows × $5.00 | Q2(v); A30, A36 |
 | `instant_profit(table, cfg)` | revenue − instant cost | Q2(vi) |
 | `utilization(table, c_m, t_end)` | total reviewer-busy time (intervals `[t_mr_start, min(t_approved, t_end))`) ÷ (c_m × t_end) | supporting (course Step 5) |
-| `queue_length_series(table, t_end)` | instant_queue and standard_queue lengths over time, from intervals `[t_screen_end, t_mr_start)` | supporting (course Step 5; Little's law test) |
-| `compute(table, cfg, derived) -> dict` | all of the above as one summary row | |
+| `queue_length_series(table, t_end) -> (times, n_instant_queue, n_standard_queue)` | queue lengths as a step function: each flagged transfer is queued over `[t_screen_end, t_mr_start)`, closed at t_end if still waiting; lengths hold from `times[k]` to `times[k+1]`, `times[0] = 0`; the queue is chosen by `group` (an upgrade is in instant_queue) | supporting (course Step 5; Little's law test) |
+| `time_average_queue_length(series, start, end) -> (instant, standard)` | time average of a `queue_length_series` over `[start, end)` | supporting (course Step 5; Little's law test) |
+| `compute(table, cfg, derived) -> dict` | all of the above as one summary row; c_m comes from `derived`, t_end is `cfg.horizon_hours`. Identifiers (study, rep, seed, c_m, config hash) are added by `experiment` | |
+
+Summary-row columns: `mean_ttf_standard` (Q1 i), `mean_ttf_instant` (Q1 ii), `mean_manual_review_wait_instant`, `mean_manual_review_wait_standard`, `n_manual_review_wait_instant`, `n_manual_review_wait_standard` (Q1 iii), `in_system_instant`, `in_system_standard` (Q1 iv), `sd_ttf_standard` (Q1 v), `sd_ttf_instant` (Q1 vi), `in_window_at_t_end` (Q1 vii), `n_cancels`, `n_upgrades`, `standard_cost`, `instant_cost`, `instant_revenue`, `instant_profit` (Q2 i–vi), and supporting `n_completed_standard`, `n_completed_instant`, `n_standard_arrivals`, `n_native_instant`, `utilization`, `mean_instant_queue`, `mean_standard_queue`, `max_instant_queue`, `max_standard_queue`.
 
 Cost and revenue count completed transfers only, and the cancelled group books neither (booked_at_completion).
 
@@ -509,12 +515,13 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 **Purpose.** All reading and writing, so file formats and paths stay out of the model.
 
 **Functions.**
-- `load_study(path) -> dict`: reads and validates a study `.json` file using the standard-library `json` module.
-- `config_hash` lives in `config.py` (moved in Phase 3); `io` imports it from there.
-- `write_summary(row, study, task)`: writes one row to `results/<study>/summary_<task>.parquet`. Each task writes its own file, so parallel Slurm tasks never write to the same file.
-- `write_table(table, study, task)` and `write_event_log(log, study, task)`.
-- `read_summaries(study) -> pandas.DataFrame`.
-- `results_dir(study)`: built with `pathlib`. It also copies the study file into the results folder.
+- `load_study(path) -> dict`: reads a study `.json` with the standard-library `json` module, fills the defaults shown under `studies/*.json` (`name` and `replications` are required) and rejects unknown keys. It returns a normalized dict: `combinations` becomes a list of `(design_regime, transfer_regime)` pairs (`"all"` expands to the four in task order), and `variants` becomes each variant's full override dict (`overrides` + the variant + the top-level `base_seed` and `horizon_hours`; an empty list means one variant with no extra overrides). `base_seed` and `horizon_hours` must not appear inside `overrides` or `variants`. It builds every (variant, combination) `Config`, so a bad override fails at load time, not inside a Slurm task.
+- `config_hash` lives in `config.py` (moved in Phase 3); `io` does not define it.
+- `write_summary(row, study, task, root=None)`: writes one row to `results/<study>/summary_<task>.parquet`. Each task writes its own file, so parallel Slurm tasks never write to the same file.
+- `write_table(table, study, task, root=None)` and `write_event_log(log, study, task, root=None)`: `table_<task>.parquet` and `event_log_<task>.parquet`, for inspection. There is no `read_table`: no later module reads tables back.
+- `read_summaries(study, root=None) -> pandas.DataFrame`: every summary file of the study, in task order.
+- `results_dir(study, root=None)`: `<repo root>/results/<name>/` (found from the package location, so the working directory does not matter), or `<root>/<name>/` when the tests pass a temporary root. It writes the normalized study as `study.json` if that file is missing.
+- Every file is written to a temporary name and renamed, so parallel tasks and readers never see a half-written file.
 
 **Interacts with:** used by `experiment` and `analysis`.
 
@@ -601,6 +608,7 @@ There are three files, each with at most two tests. Each test is parametrized, s
 
 **`test_reproducibility`**:
 - the same (config, seed) twice gives identical tables;
+- different replications give different t0;
 - changing any parameter changes the config hash;
 - within a replication, all birth columns are identical across the two design_regimes (the crn check).
 
@@ -715,6 +723,6 @@ These were open before coding. They are recorded here and in `research_questions
 - A new random input gets its own stream in `rng.STREAMS` and is drawn in `arrivals.generate`, never inside a process.
 - A new column gets exactly one writer, added to the table in Section 4.3.
 - A new assumption that adds state dependence (a release cap, staffing schedules, abandonment while queued) goes into `model.py` as process logic. Update Section 9.
-- A change to a metric definition goes in `metrics.py` only. Saved tables can be re-scored without rerunning the simulation.
+- A change to a metric definition goes in `metrics.py` only. Saved tables (`save_tables`) are for inspection; re-scoring old results means rerunning the replications.
 - Never reduce arrival volume or c_m to make a run faster; a smaller reviewer pool behaves differently at the same load.
 - `python -m pytest` must pass before any change counts as done.

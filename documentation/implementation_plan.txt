@@ -89,8 +89,18 @@ PHASE 3: THE MODEL
          20 minutes or less (test_conditions.md, Runtime budget).
 
 
-PHASE 4: OUTPUTS
+PHASE 4: OUTPUTS                               DONE December 1, 2026
 ----------------
+    Done: items 14-15, the checkpoint and the three deferred items.
+    Decisions: metrics.compute(table, cfg, derived) takes c_m from derived;
+    an empty mean or SD is NaN, with its count in the summary row
+    (mean_manual_review_wait returns (mean, n) and takes t_end); SDs use
+    ddof=1; queue_length_series is an exact step function, averaged by
+    time_average_queue_length. io.load_study normalizes and validates a
+    study by building every Config. There is no read_table: saved tables are
+    for inspection, so the "small saved table" is the in-memory trace table
+    (case 5d). config_hash now hashes ints in float fields as floats
+    (horizon_hours default 168.0). results/ added to .gitignore.
 
 14. venmo_sim/metrics.py    one function per metric, using the Phase 0
                             decisions
@@ -99,8 +109,8 @@ PHASE 4: OUTPUTS
                             Phase 3); io imports it from config.
 
     CHECKPOINT: write test_reproducibility (tests/test_conditions.py), which
-    needs config_hash. Recompute a few metrics by hand from a small saved
-    table.
+    needs config_hash. Check metrics.compute against the metrics computed by
+    hand from the deterministic trace's table (case 5d).
 
     DEFERRED FROM PHASE 3 (add these once metrics.py exists):
       - test_extreme_and_trace, case 5a (tests/test_conditions.py): add the

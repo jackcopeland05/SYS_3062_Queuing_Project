@@ -125,7 +125,7 @@ This document states, in prose, the six verification tests that the code must pa
 - Every measured transfer has a `t_mr_start`.
 - **Erlang C, mean wait:** the exact M/M/c mean wait W_q = C(c_m, a) / (c_m μ − λ), with μ = 1/review_mean, lies inside the 99% confidence interval of the simulated mean manual_review_wait. The interval comes from 10 consecutive batches of the measurement window, each 5 × review_mean long (batch means).
 - **Erlang C, probability of waiting:** C(c_m, a) lies inside the 99% batch-means interval of the fraction of measured transfers with a positive wait.
-- **Little's law:** the time-average number in both queues over [W, W + M), computed from the intervals [t_screen_end, t_mr_start), equals λ × the measured mean wait within 2%.
+- **Little's law:** the time-average number in both queues over [W, W + M), from `metrics.queue_length_series` and `metrics.time_average_queue_length` (intervals [t_screen_end, t_mr_start)), equals λ × the measured mean wait within 2%.
 - **Priority:** the instant group's mean wait is strictly less than the standard group's.
 
 ---
@@ -136,7 +136,7 @@ This document states, in prose, the six verification tests that the code must pa
 
 **Purpose.** Check degenerate and extreme settings where the right answer is known, and follow a handful of transfers step by step.
 
-**Case 5a, q = 0.** Default configuration with q = 0, window regular combination, horizon 6 h. No transfer is flagged, no `t_mr_start` is set, c_m = 1, and Q1(iii) is reported as undefined with a count of 0.
+**Case 5a, q = 0.** Default configuration with q = 0, window regular combination, horizon 6 h. No transfer is flagged, no `t_mr_start` is set, c_m = 1, and Q1(iii) is reported as undefined with a count of 0: `metrics.mean_manual_review_wait` returns `(NaN, 0)` for both the instant and standard groups.
 
 **Case 5b, very large c_m.** `offered_load_ratio = 0.01` (c_m about 100 times the regular peak load), both regular combinations, horizon 6 h. Every flagged transfer whose review started has a manual_review_wait of exactly 0.
 
@@ -185,7 +185,7 @@ What the trace shows:
 - **Weekend settlement (A21, A22):** row 0 is approved Friday at 19:30 and row 5 just after midnight on Sunday (00:07:30). Both settle Monday 08:30.
 - **t_end (A32):** row 7 has no release left in the simulated_week. Row 8's window would end at 168.5, after t_end, so its window_outcome, current_class and group stay undetermined.
 
-Expected metrics from the trace (reused in Phase 4 to check `metrics.py` by hand):
+Expected metrics from the trace. Case 5d checks every value below against `metrics.compute` on the trace table (to 1e-9; Phase 4):
 - completed 6, cancelled 1, in_system 2; standard_arrivals: 4 completed, 1 cancelled, 2 in_system; native_instant: 2 completed.
 - Q1(i) mean standard time_to_funds = (63.75 + 33.75 + 13.875) / 3 = 37.125 h.
 - Q1(ii) mean instant time_to_funds = (0.6875 + 1.5625 + 0.1875) / 3 = 0.8125 h.
@@ -193,6 +193,8 @@ Expected metrics from the trace (reused in Phase 4 to check `metrics.py` by hand
 - Q1(iv) in_system: instant 0, standard 1. Q1(vii) in_window_at_t_end = 1.
 - Q2: cancels 1, upgrades 1, standard cost 3 × $0.0035 = $0.0105, instant cost 3 × $0.20 = $0.60, instant revenue 3 × $5.00 = $15.00, instant profit $14.40.
 - utilization: 1.5 reviewer-hours busy / (1 × 168) ≈ 0.00893.
+- Queues: row 1 waits in instant_queue over [1.375, 1.5) and row 0 in standard_queue over [1.125, 2.0), so the time-average lengths over [0, 168) are 0.125 / 168 and 0.875 / 168, and each queue's maximum is 1.
+- Supporting counts: 7 standard_arrivals, 2 native_instant; completed standard 3, completed instant 3; Q1(iii) counts instant 2, standard 1.
 
 ### Test 6: `test_reproducibility`
 
@@ -203,5 +205,5 @@ Expected metrics from the trace (reused in Phase 4 to check `metrics.py` by hand
 **Expected.**
 - **Same inputs, same output:** the same (configuration, base_seed, replication) run twice gives identical tables in every column (bitwise, NaN equal to NaN).
 - **Different replications differ:** replications 0 and 1 give different t0 arrays.
-- **config_hash:** changing any single Config field (parametrized over every field) changes `config_hash`; the unchanged configuration gives the same hash twice.
+- **config_hash:** changing any single Config field (parametrized over every field) changes `config_hash`; the unchanged configuration gives the same hash twice, and `horizon_hours = 168` hashes the same as `168.0`.
 - **crn:** within a replication and transfer_regime, every birth column (t0, original_class, E_window, U_window, screen_time, flagged, review_time, push_time, posting_delay) is identical between the window and no_window design_regimes.
