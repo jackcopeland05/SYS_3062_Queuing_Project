@@ -1,7 +1,8 @@
 """Every model input, with its A-number (system_assumptions_v3.txt).
 
-Defaults are stand-in values (not researched). Times are hours; clock times
-are hours past midnight ET. Imports nothing from the project.
+Defaults are the most probable values from reports/Venmo cashout parameter
+estimates.md; "Unknown" tags have no public evidence. Times are hours; clock
+times are hours past midnight ET. Imports nothing from the project.
 """
 
 import hashlib
@@ -35,7 +36,7 @@ SHARE_HORIZON_HOURS = 1.0                        # base_shares are calibrated at
 
 @dataclass(frozen=True)
 class Config:
-    """One combination's inputs. Placeholders have evidence_basis Unknown (Section 10)."""
+    """One combination's inputs, each tagged with its A-number and evidence basis."""
 
     # Experiment
     design_regime: str = WINDOW                  # A06, A33
@@ -46,45 +47,45 @@ class Config:
     base_seed: int = 20261130                    # A33
 
     # Arrivals
-    lam_standard: float = 43750.0                # A02 placeholder: base rate per hour
-    lam_instant: float = 18750.0                 # A02 placeholder: base rate per hour
-    hour_of_day_factor: tuple = (                # A02 placeholder: index = hour of day
+    lam_standard: float = 43750.0                # A02 inferred: base rate per hour (70% of ~62.5k)
+    lam_instant: float = 18750.0                 # A02 inferred: base rate per hour (30% instant)
+    hour_of_day_factor: tuple = (                # A02 Unknown: index = hour of day
         0.50, 0.35, 0.25, 0.20, 0.20, 0.30, 0.50, 0.80, 1.05, 1.20, 1.30, 1.30,
         1.40, 1.30, 1.30, 1.30, 1.40, 1.50, 1.55, 1.55, 1.50, 1.30, 1.15, 0.80)
-    day_of_week_factor: tuple = (                # A02 placeholder: Mon..Sun
+    day_of_week_factor: tuple = (                # A02 Unknown: Mon..Sun
         1.05, 1.00, 1.00, 1.05, 1.20, 0.90, 0.80)
-    m_H: float = 1.3                             # A02 placeholder: pre_holiday_surge, > 1
+    m_H: float = 1.25                            # A02 Unknown: pre_holiday_surge, > 1
 
     # Window
-    window_length: float = 1.0                   # A06
-    base_cancel_share: float = 0.02              # A09 placeholder
-    base_upgrade_share: float = 0.03             # A09 placeholder
-    k_U: float = 2.0                             # A34 placeholder
+    window_length: float = 1.0                   # A06 documented
+    base_cancel_share: float = 0.02              # A09 Unknown
+    base_upgrade_share: float = 0.03             # A09 Unknown
+    k_U: float = 2.0                             # A34 inferred (direction only)
 
     # Review
-    screen_mean: float = 0.000277778             # A13 placeholder: about 1 s
-    q: float = 0.02                              # A14 placeholder
-    review_mean: float = 0.0666667               # A15 placeholder: 4 min, exponential
+    screen_mean: float = 0.000277778             # A13: 1 s, conservative bound
+    q: float = 0.02                              # A14 industry analogue
+    review_mean: float = 0.0916667               # A15: 5.5 min (survey 5.6; benchmark cap 5.5)
     offered_load_ratio: float = 1.0              # A17
 
     # instant_push
     push_shift: float = 0.00138889               # A27: 5 s
-    push_mu: float = -3.4438                     # A27 placeholder: ln(115 s in hours)
-    push_sigma: float = 1.18                     # A27 placeholder
+    push_mu: float = -4.1814                     # A27: ln(55 s in hours), total median 60 s
+    push_sigma: float = 1.50                     # A27: keeps 99th percentile at 30 min
 
     # ach_gate and settlement
-    release_clock_times: tuple = (13.0, 20.0)    # A20 placeholder: clock hours
+    release_clock_times: tuple = (20.0,)         # A20 inferred: after 19:00 cutoff + window
     receipt_day_start: float = 3.0               # A21: receipt_day starts 03:00
     settlement_clock: float = 8.5                # A21: settlement at 08:30
 
     # Posting
-    posting_mean: float = 1.0                    # A24 placeholder
-    posting_cv: float = 0.5                      # A24 placeholder
+    posting_mean: float = 1.0                    # A24 inferred
+    posting_cv: float = 0.8                      # A24 inferred: time-zone spread of 9:00 local
 
     # Economics
-    instant_cost: float = 0.20                   # A29
+    instant_cost: float = 0.25                   # A29: Visa Direct fees
     standard_cost: float = 0.0035                # A31
-    instant_revenue: float = 5.00                # A30, A36
+    instant_revenue: float = 4.00                # A30, A36: revenue-budget check
 
 
 FIELD_NAMES = tuple(f.name for f in fields(Config))

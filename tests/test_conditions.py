@@ -123,7 +123,9 @@ def trace_derived():
 
 
 def case_5d_deterministic_trace():
-    cfg = build_combination(WINDOW, REGULAR, {"release_clock_times": [20.0]})
+    # Economics pinned to the hand-computed values in test_conditions.md, not the defaults.
+    cfg = build_combination(WINDOW, REGULAR, {"release_clock_times": [20.0],
+                                              "instant_cost": 0.20, "instant_revenue": 5.00})
     releases, settlements = calendar.release_calendar(cfg)
     np.testing.assert_array_equal(releases, TRACE_RELEASES)
     np.testing.assert_array_equal(settlements, TRACE_SETTLEMENTS)
