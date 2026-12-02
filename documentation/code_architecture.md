@@ -451,6 +451,7 @@ The automated_screen has no resource because it never queues (A13). instant_push
   5. optionally `table.check_invariants`.
 
   It is separate from `simulate` so the deterministic-trace test can pass in a hand-built table.
+  Both take an optional `progress` bar factory (the tests pass `tqdm`). When given, the clock is advanced one simulated hour at a time so the bar can tick; results are identical, because `run(until=t)` stops before any event at exactly t and the next call processes them in the same order. The package itself does not import tqdm.
 - `status_at(table, t_end)`:
   - cancelled where `group == CANCELLED`, which the model can only set if the cancel happened before t_end;
   - completed where `t_final ≤ t_end`;

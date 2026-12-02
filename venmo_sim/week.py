@@ -21,27 +21,40 @@ class RunInfo:
     config_hash: str
 
 
-def simulate(cfg, rep, event_log=False, check=False):
+def simulate(cfg, rep, event_log=False, check=False, progress=None):
     """Run replication rep of cfg's combination; return (table, info, log). log is None unless event_log."""
     d = derived_mod.compute(cfg)
     streams = rng.make_streams(cfg.base_seed, rep)
     table = arrivals.generate(cfg, d, streams)
     log = EventLog() if event_log else None
-    run_model(cfg, d, table, log=log, check=check)
+    run_model(cfg, d, table, log=log, check=check, progress=progress)
     info = RunInfo(base_seed=cfg.base_seed, rep=rep, c_m=d.c_m,
                    peak_offered_load_ratio=d.peak_offered_load_ratio,
                    config_hash=config_hash(cfg))
     return table, info, log
 
 
-def run_model(cfg, derived, table, log=None, check=False):
+def run_model(cfg, derived, table, log=None, check=False, progress=None):
     """Run the SimPy model on a table whose birth columns are filled, until t_end; then set status.
 
     Separate from simulate so tests can pass a hand-built table and Derived.
+    progress: optional bar factory such as tqdm, ticked once per simulated hour.
     """
     env = simpy.Environment()
     model.build(env, cfg, derived, table, log)
-    env.run(until=cfg.horizon_hours)
+    if progress is None:
+        env.run(until=cfg.horizon_hours)
+    else:
+        # Advance the clock one simulated hour at a time so the bar can tick.
+        # Results are unchanged: run(until=t) stops before any event at exactly t,
+        # and the next call processes those events in the same order.
+        with progress(total=cfg.horizon_hours, unit="sim h") as bar:
+            t = 0.0
+            while t < cfg.horizon_hours:
+                step = min(t + 1.0, cfg.horizon_hours)
+                env.run(until=step)
+                bar.update(step - t)
+                t = step
     status_at(table, cfg.horizon_hours)
     if check:
         check_invariants(table, cfg)
