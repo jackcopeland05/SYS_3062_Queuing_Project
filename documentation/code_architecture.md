@@ -46,16 +46,18 @@ venmo_queuing/              (repository root; run every command from here)
 ├── README.md
 ├── CLAUDE.md
 ├── documentation/      (specification, including test_conditions.md)
-├── studies/
-│   ├── smoke.json
-│   ├── pilot.json
-│   ├── main.json
-│   └── sensitivity_<name>.json
+├── inputs/             (everything a run reads in)
+│   ├── __init__.py
+│   ├── config.py       (defaults for every input)
+│   └── studies/
+│       ├── smoke.json
+│       ├── pilot.json
+│       ├── main.json
+│       └── sensitivity_<name>.json
 ├── slurm/
 │   └── main.sbatch
 ├── venmo_sim/
 │   ├── __init__.py
-│   ├── config.py
 │   ├── derived.py
 │   ├── calendar.py
 │   ├── rng.py
@@ -83,7 +85,7 @@ venmo_queuing/              (repository root; run every command from here)
 ### 4.1 Data flow for one replication
 
 ```
-studies/main.json
+inputs/studies/main.json
       │  io.load_study()
       ▼
 config.build_combination(design_regime, transfer_regime, overrides)  ──►  Config (frozen)
@@ -123,7 +125,7 @@ Arrows read "imports". There are no cycles: lower layers never import higher one
 
 ```
 Layer 0 (no project imports):   table   rng   eventlog
-Layer 1:                        config ─► (nothing)
+Layer 1:                        config ─► (nothing)   (inputs/config.py, imported as inputs.config)
 Layer 2:                        calendar ─► config
 Layer 3:                        derived ─► config, calendar
 Layer 4:                        arrivals ─► config, derived, calendar, rng, table
@@ -203,7 +205,7 @@ Defined in `table.py`. One row per transfer, in t0 order; row index = transfer i
 
 ### `README.md`
 
-States the research question, how to set up the conda-forge environment (numpy, simpy, pandas, pyarrow, scipy, pytest), how to run a study locally and on Slurm, and where results are written. It points to `system_assumptions_v3`, `research_questions_and_metrics`, `jargon.txt` and this document as the specification rather than restating them.
+States the research question, how to set up the conda-forge environment (`environment.yml`: numpy, simpy, pandas, pyarrow, scipy, pytest, matplotlib, tqdm), how to run a study locally and on Slurm, and where results are written. It points to `system_assumptions_v3`, `research_questions_and_metrics`, `jargon.txt` and this document as the specification rather than restating them.
 
 **Assumptions:** none.
 
@@ -218,9 +220,9 @@ Instructions for LLM coding tools (project item iii). It summarizes this documen
 
 **Assumptions:** none directly; it points to this document.
 
-### `studies/*.json`
+### `inputs/studies/*.json`
 
-A study is one experiment. It lists only what differs from the defaults in `config.py`.
+A study is one experiment. It lists only what differs from the defaults in `inputs/config.py`.
 
 ```json
 {
@@ -250,9 +252,9 @@ Submits a study as a Slurm job array: one array task per (variant, combination, 
 
 **Assumptions:** none.
 
-### `venmo_sim/config.py`
+### `inputs/config.py`
 
-**Purpose.** Holds every model input in one frozen dataclass, `Config`. Each field has a comment giving its A-number and evidence_basis, and placeholder fields are marked `# placeholder`. The default values are the stand-ins listed in `standin_inputs.json`.
+**Purpose.** Holds every model input in one frozen dataclass, `Config`. Each field has a comment giving its A-number and evidence_basis, and placeholder fields are marked `# placeholder`. The default values are stand-ins (not researched), to be replaced with researched values. It sits in `inputs/`, outside the `venmo_sim` package, with the study files: everything a run reads in lives there. Modules import it as `inputs.config`, so commands run from the repository root.
 
 **Key contents.**
 - `Config` fields, grouped as in the assumptions file:
@@ -503,7 +505,7 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 **Purpose.** All reading and writing, so file formats and paths stay out of the model.
 
 **Functions.**
-- `load_study(path) -> dict`: reads a study `.json` with the standard-library `json` module, fills the defaults shown under `studies/*.json` (`name` and `replications` are required) and rejects unknown keys. It returns a normalized dict: `combinations` becomes a list of `(design_regime, transfer_regime)` pairs (`"all"` expands to the four in task order), and `variants` becomes each variant's full override dict (`overrides` + the variant + the top-level `base_seed` and `horizon_hours`; an empty list means one variant with no extra overrides). `base_seed` and `horizon_hours` must not appear inside `overrides` or `variants`. It builds every (variant, combination) `Config`, so a bad override fails at load time, not inside a Slurm task.
+- `load_study(path) -> dict`: reads a study `.json` with the standard-library `json` module, fills the defaults shown under `inputs/studies/*.json` (`name` and `replications` are required) and rejects unknown keys. It returns a normalized dict: `combinations` becomes a list of `(design_regime, transfer_regime)` pairs (`"all"` expands to the four in task order), and `variants` becomes each variant's full override dict (`overrides` + the variant + the top-level `base_seed` and `horizon_hours`; an empty list means one variant with no extra overrides). `base_seed` and `horizon_hours` must not appear inside `overrides` or `variants`. It builds every (variant, combination) `Config`, so a bad override fails at load time, not inside a Slurm task.
 - `config_hash` lives in `config.py` (moved in Phase 3); `io` does not define it.
 - `write_summary(row, study, task, root=None)`: writes one row to `results/<study>/summary_<task>.parquet`. Each task writes its own file, so parallel Slurm tasks never write to the same file.
 - `write_table(table, study, task, root=None)` and `write_event_log(log, study, task, root=None)`: `table_<task>.parquet` and `event_log_<task>.parquet`, for inspection. There is no `read_table`: no later module reads tables back.
@@ -520,7 +522,7 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 **Purpose.** The command-line entry point that runs a study.
 
 **Behavior.**
-- **Task enumeration.** Combinations are ordered (window, regular), (no_window, regular), (window, holiday), (no_window, holiday), then repeated for each variant. Task number = combination_index × R + rep (`task_spec`). Because the numbering depends on R, a study's R is never changed in place: the pilot is its own study (`studies/pilot.json`).
+- **Task enumeration.** Combinations are ordered (window, regular), (no_window, regular), (window, holiday), (no_window, holiday), then repeated for each variant. Task number = combination_index × R + rep (`task_spec`). Because the numbering depends on R, a study's R is never changed in place: the pilot is its own study (`inputs/studies/pilot.json`).
 - **`run_task(study, task, root=None)`:**
   1. builds the Config;
   2. calls `week.simulate`;
@@ -528,7 +530,7 @@ Cost and revenue count completed transfers only, and the cancelled group books n
   4. adds the identifiers `ID_COLUMNS`: task, study, variant (index), variant_overrides (JSON of the variant's own keys, beyond the study-wide overrides), design_regime, transfer_regime, rep, base_seed, c_m, peak_offered_load_ratio (A17), config_hash, runtime_s (wall time of simulate + metrics);
   5. calls `io.write_summary`, and saves the table or event log if the study asks for them.
 - **Stale-results guard.** Before running, `check_results_folder` stops if `results/<name>/study.json` exists and differs from the normalized study (delete the folder or rename the study). Each task overwrites its own summary.
-- **`python -m venmo_sim.experiment studies/main.json --task N`** runs one task, as on Slurm.
+- **`python -m venmo_sim.experiment inputs/studies/main.json --task N`** runs one task, as on Slurm.
 - **Without `--task`**, it runs every task locally, optionally in parallel with `--workers K` through a `multiprocessing` Pool with `maxtasksperchild=1`, so each worker returns its memory after one replication. Each worker peaks at about 1.9 GB (checkpoint c), so memory allows K ≈ 4 on a 16 GB machine; CPU cores are the real limit. It prints one line per finished task; a failed task's traceback is printed, the rest keep running, and the command exits non-zero with the list of failed tasks.
 - **`--skip-existing`** skips tasks whose summary file exists (to fill in failed Slurm tasks). **`--count`** prints the number of tasks (for the sbatch array size).
 - **The entry code sits under `if __name__ == "__main__":`.** This is required on Windows, where each worker re-imports the module.
@@ -546,7 +548,7 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 - `confidence_intervals(df)`: for each metric and combination, Ȳ ± t_{n−1, 0.975} · S / √n across replications. Every interval is 95%, with no multiple-comparison correction. Replications where a metric is NaN are left out, and n is reported.
 - `paired_differences(df)`: D_r = Y_r(window) − Y_r(no_window) for each replication r within each transfer_regime, with the same interval applied to D̄, plus the difference-in-differences D_r(holiday) − D_r(regular) (`transfer_regime = holiday_minus_regular`), which answers "regular compared with holiday". A replication counts only where both sides are defined. Pairing by replication is what turns crn into narrower intervals. c_m is the same in every combination (A17), so comparisons across transfer_regimes reflect demand and the calendar only.
 - `replications_needed(pilot_df, targets)`: `targets` maps metrics to absolute half-widths of their paired differences. For each target and transfer_regime it returns the smallest R with t_{R−1} · S / √R ≤ h, S from the pilot (≈ ⌈R₀ (h₀ / h)²⌉). main.json's R is the maximum.
-- `main`: `python -m venmo_sim.analysis studies/<name>.json [--target metric=half_width ...]` writes `confidence_intervals.csv`, `paired_differences.csv` and `q1_/q2_paired_differences_v<variant>.png` to `results/<study>/analysis/`, and prints `replications_needed` for any targets.
+- `main`: `python -m venmo_sim.analysis inputs/studies/<name>.json [--target metric=half_width ...]` writes `confidence_intervals.csv`, `paired_differences.csv` and `q1_/q2_paired_differences_v<variant>.png` to `results/<study>/analysis/`, and prints `replications_needed` for any targets.
 
 **Interacts with:** reads results through `io`; imports `experiment.ID_COLUMNS` to tell identifiers from metrics.
 
@@ -611,9 +613,9 @@ There are three files, each with at most two tests. Each test is parametrized, s
 ```
 conda activate venmo_sim
 python -m pytest
-python -m venmo_sim.experiment studies\smoke.json
-python -m venmo_sim.experiment studies\main.json --workers 2
-python -m venmo_sim.analysis studies\main.json
+python -m venmo_sim.experiment inputs\studies\smoke.json
+python -m venmo_sim.experiment inputs\studies\main.json --workers 2
+python -m venmo_sim.analysis inputs\studies\main.json
 ```
 Requires 64-bit Python. Measured at Phase 3 checkpoint c (2026-12-01, one full week of window/holiday, the heaviest combination): about 18.5 minutes and a 1.9 GB peak working set on the laptop. The 24 h smoke study takes 17 minutes serially and 9 minutes with `--workers 2`.
 
@@ -621,12 +623,12 @@ Requires 64-bit Python. Measured at Phase 3 checkpoint c (2026-12-01, one full w
 ```
 mkdir -p logs
 module load miniforge
-sbatch --array=0 slurm/main.sbatch studies/smoke.json        # one job first
-sbatch --array=1-7 slurm/main.sbatch studies/smoke.json      # then a small array
-N=$(conda run -n venmo_sim python -m venmo_sim.experiment studies/pilot.json --count)
-sbatch --array=0-$((N-1))%40 slurm/main.sbatch studies/pilot.json
+sbatch --array=0 slurm/main.sbatch inputs/studies/smoke.json        # one job first
+sbatch --array=1-7 slurm/main.sbatch inputs/studies/smoke.json      # then a small array
+N=$(conda run -n venmo_sim python -m venmo_sim.experiment inputs/studies/pilot.json --count)
+sbatch --array=0-$((N-1))%40 slurm/main.sbatch inputs/studies/pilot.json
 # after all array tasks finish (add --skip-existing to resubmit only failed tasks):
-conda run -n venmo_sim python -m venmo_sim.analysis studies/pilot.json --target <metric>=<half_width>
+conda run -n venmo_sim python -m venmo_sim.analysis inputs/studies/pilot.json --target <metric>=<half_width>
 ```
 Submit `smoke.json` as a single job first, to confirm the environment and output paths. Set R in `main.json` to the printed maximum, then submit it the same way.
 

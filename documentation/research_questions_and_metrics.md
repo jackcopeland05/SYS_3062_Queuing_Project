@@ -1,6 +1,6 @@
 # Research Questions and Metrics
 
-Revised 2026-11-30. Terms follow `jargon.txt`. Supersedes the research question in `code/README.md`.
+Revised 2026-11-30. Terms follow `jargon.txt`.
 
 ## Central question
 

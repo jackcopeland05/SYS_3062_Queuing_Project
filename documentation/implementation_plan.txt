@@ -154,13 +154,21 @@ PHASE 5: EXPERIMENT PIPELINE                   ITEMS 16-17 DONE December 1, 2026
 17. venmo_sim/analysis.py   confidence intervals and paired differences,
                             checked on the smoke results
 18. slurm/main.sbatch       submit smoke.json as one job, then a small array
-19. studies/main.json       pilot of about 10 replications, then choose R
+19. inputs/studies/main.jsonpilot of about 10 replications, then choose R
                             with replications_needed
-20. studies/sensitivity_*.json, once the main results exist
+20. inputs/studies/sensitivity_*.json, once the main results exist
 
 
-PHASE 6: DOCUMENTATION
+PHASE 6: DOCUMENTATION                         README WRITTEN December 2, 2026
 ----------------------
+    Done: README.md, except that its Slurm section is marked in progress
+    until item 18 is verified on Rivanna. Before it, inputs were reorganized:
+    config.py moved to inputs/config.py (imported as inputs.config, with
+    inputs/__init__.py), the study files moved to inputs/studies/, and
+    standin_inputs.json was deleted, so config.py is the only copy of the
+    defaults (still stand-ins). The test case that compared the two
+    (config_matches_standin_inputs) was removed with it; 17 cases remain in
+    test_calendar_and_parameters. slurm/main.sbatch uses account hsm_sie.
 
 21. README.md, written last, once the commands it describes actually work.
 
