@@ -8,8 +8,8 @@ import pytest
 from tqdm import tqdm
 
 from venmo_sim import arrivals, calendar, derived, metrics, rng, week
-from venmo_sim.config import (DESIGN_REGIMES, FIELD_NAMES, NO_WINDOW, REGULAR, TRANSFER_REGIMES,
-                              WINDOW, Config, build_combination, config_hash)
+from inputs.config import (DESIGN_REGIMES, FIELD_NAMES, NO_WINDOW, REGULAR, TRANSFER_REGIMES,
+                           WINDOW, Config, build_combination, config_hash)
 from venmo_sim.eventlog import EventLog
 from venmo_sim.table import Class, Group, Outcome, Status, TransferTable, allocate
 

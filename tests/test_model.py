@@ -8,8 +8,8 @@ from scipy import stats
 from tqdm import tqdm
 
 from venmo_sim import metrics, week
-from venmo_sim.config import (DESIGN_REGIMES, HOURS_PER_DAY, DAYS_PER_WEEK, NO_WINDOW,
-                              REGULAR, TRANSFER_REGIMES, Config, build_combination)
+from inputs.config import (DESIGN_REGIMES, HOURS_PER_DAY, DAYS_PER_WEEK, NO_WINDOW,
+                           REGULAR, TRANSFER_REGIMES, Config, build_combination)
 from venmo_sim.table import Class, Group, Outcome, Status
 
 REP = 0

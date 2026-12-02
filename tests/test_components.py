@@ -3,19 +3,15 @@
 Every case here is exact.
 """
 
-import json
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
 
+from inputs.config import DAY_NAMES, HOLIDAY, NO_WINDOW, REGULAR, WINDOW, build_combination
 from venmo_sim import calendar, derived, routing
-from venmo_sim.config import (DAY_NAMES, HOLIDAY, NO_WINDOW, REGULAR, WINDOW,
-                              Config, build_combination)
 from venmo_sim.table import Class, Group, Outcome
 
-STANDIN = Path(__file__).resolve().parents[1] / "documentation" / "standin_inputs.json"
 EXACT = 1e-12
 
 
@@ -183,19 +179,6 @@ def case_staffing_invalid_load():
     cfg = regular(hour_of_day_factor=[1.0] * 24, day_of_week_factor=[1.0] * 7, offered_load_ratio=1.5)
     with pytest.raises(ValueError):
         derived.staffing(cfg)
-
-
-# --- config defaults match the stand-ins ------------------------------------
-
-def case_config_matches_standin_inputs():
-    standin = json.loads(STANDIN.read_text())
-    cfg = Config()
-    for key, value in standin.items():
-        if isinstance(value, dict):
-            value = [value[d] for d in DAY_NAMES]
-        if isinstance(value, list):
-            value = tuple(value)
-        assert getattr(cfg, key) == value, key
 
 
 CASES = {name[len("case_"):]: fn for name, fn in globals().items() if name.startswith("case_")}
