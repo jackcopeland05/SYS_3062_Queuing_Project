@@ -10,9 +10,9 @@ from dataclasses import dataclass
 import numpy as np
 
 from venmo_sim import calendar
-from venmo_sim.config import (HOLIDAY, HOURS_PER_DAY, HOURS_PER_WEEK, MONDAY,
-                              REGULAR, SHARE_HORIZON_HOURS, START_WEEKDAY,
-                              DAYS_PER_WEEK, TRANSFER_REGIMES)
+from inputs.config import (HOLIDAY, HOURS_PER_DAY, HOURS_PER_WEEK, MONDAY,
+                           REGULAR, SHARE_HORIZON_HOURS, START_WEEKDAY,
+                           DAYS_PER_WEEK, TRANSFER_REGIMES)
 
 
 def _with_regime(cfg, transfer_regime):

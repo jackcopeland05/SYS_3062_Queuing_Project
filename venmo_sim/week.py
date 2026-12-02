@@ -6,7 +6,7 @@ import numpy as np
 import simpy
 
 from venmo_sim import arrivals, derived as derived_mod, model, rng
-from venmo_sim.config import config_hash
+from inputs.config import config_hash
 from venmo_sim.eventlog import EventLog
 from venmo_sim.table import Group, Status, check_invariants
 

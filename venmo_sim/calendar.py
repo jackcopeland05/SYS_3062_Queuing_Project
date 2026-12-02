@@ -8,9 +8,9 @@ Day index 0 is the run's first Friday; the weekday of day d is
 import math
 import numpy as np
 
-from venmo_sim.config import (DAYS_PER_WEEK, FIRST_WEEKEND_DAY, HOLIDAY,
-                              HOURS_PER_DAY, HOURS_PER_WEEK, START_WEEKDAY,
-                              SUNDAY)
+from inputs.config import (DAYS_PER_WEEK, FIRST_WEEKEND_DAY, HOLIDAY,
+                           HOURS_PER_DAY, HOURS_PER_WEEK, START_WEEKDAY,
+                           SUNDAY)
 
 
 def clock(t, cfg):

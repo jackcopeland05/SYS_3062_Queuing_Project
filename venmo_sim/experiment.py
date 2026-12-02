@@ -1,8 +1,8 @@
 """Command-line entry point that runs a study (code_architecture.md Section 6; A33).
 
-    python -m venmo_sim.experiment studies/<name>.json --task N     one task, as on Slurm
-    python -m venmo_sim.experiment studies/<name>.json [--workers K] every task, locally
-    python -m venmo_sim.experiment studies/<name>.json --count      print the number of tasks
+    python -m venmo_sim.experiment inputs/studies/<name>.json --task N     one task, as on Slurm
+    python -m venmo_sim.experiment inputs/studies/<name>.json [--workers K] every task, locally
+    python -m venmo_sim.experiment inputs/studies/<name>.json --count      print the number of tasks
 
 Task number = combination_index * R + rep, where combination_index runs over the
 study's combinations, repeated for each variant. Replication rep uses the same
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from venmo_sim import derived as derived_mod
 from venmo_sim import io, metrics, week
-from venmo_sim.config import build_combination
+from inputs.config import build_combination
 
 # Identifier columns written before the metrics in every summary row; analysis.py
 # treats every other numeric column as a metric.
@@ -138,7 +138,7 @@ def run_all(study, workers=None, skip_existing=False, root=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run a study: one task (--task) or all of them.")
-    parser.add_argument("study", help="path to a studies/*.json file")
+    parser.add_argument("study", help="path to an inputs/studies/*.json file")
     parser.add_argument("--task", type=int, help="run only this task (one Slurm array task)")
     parser.add_argument("--workers", type=int, default=None, help="parallel processes for a local run")
     parser.add_argument("--skip-existing", action="store_true",

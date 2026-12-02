@@ -1,6 +1,6 @@
 """Turns a study's summary rows into reported results (code_architecture.md Section 6; A17, A33).
 
-    python -m venmo_sim.analysis studies/<name>.json [--target metric=half_width ...]
+    python -m venmo_sim.analysis inputs/studies/<name>.json [--target metric=half_width ...]
 
 Writes results/<study>/analysis/: confidence_intervals.csv, paired_differences.csv and
 one figure of paired differences per research question. Intervals are 95% each, with
@@ -18,7 +18,7 @@ import pandas as pd
 from scipy import stats
 
 from venmo_sim import io
-from venmo_sim.config import DESIGN_REGIMES, HOLIDAY, NO_WINDOW, REGULAR, WINDOW
+from inputs.config import DESIGN_REGIMES, HOLIDAY, NO_WINDOW, REGULAR, WINDOW
 from venmo_sim.experiment import ID_COLUMNS
 
 LEVEL = 0.95
@@ -167,7 +167,7 @@ def plot_paired_differences(diffs, variant, key, path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Confidence intervals and paired differences.")
-    parser.add_argument("study", help="path to a studies/*.json file whose tasks have finished")
+    parser.add_argument("study", help="path to an inputs/studies/*.json file whose tasks have finished")
     parser.add_argument("--target", action="append", default=[], metavar="METRIC=HALF_WIDTH",
                         help="print the replications needed for this paired-difference half-width")
     args = parser.parse_args(argv)

@@ -4,7 +4,7 @@ Pure functions on one transfer's values: they read inputs, return decisions and
 never modify the table, so each can be tested with hand-picked values.
 """
 
-from venmo_sim.config import WINDOW
+from inputs.config import WINDOW
 from venmo_sim.table import Class, Group, Outcome
 
 # manual_review priorities; SimPy serves the lower value first (A16).

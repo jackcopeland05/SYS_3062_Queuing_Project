@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from venmo_sim.config import DESIGN_REGIMES, TRANSFER_REGIMES, Config, build_combination
+from inputs.config import DESIGN_REGIMES, TRANSFER_REGIMES, Config, build_combination
 from venmo_sim.table import to_frame
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
