@@ -69,8 +69,12 @@ PHASE 2: INPUTS AND DECISIONS                  DONE December 1, 2026
     that arrivals.generate produces about the expected volume per hour.
 
 
-PHASE 3: THE MODEL
+PHASE 3: THE MODEL                             DONE December 1, 2026
 ------------------
+    Checkpoint c, run in Phase 5: one full week of window/holiday took
+    18.5 min with a 1.9 GB peak working set (not the 10 min and 5 GB
+    estimated). The suite took 10.5 min with a smoke run alongside.
+    slurm/main.sbatch uses 4 GB and 1 h.
 
 11. venmo_sim/eventlog.py   written before the model, so the model can log
                             from its first run
@@ -124,8 +128,26 @@ PHASE 4: OUTPUTS                               DONE December 1, 2026
         metrics.py against.
 
 
-PHASE 5: EXPERIMENT PIPELINE
+PHASE 5: EXPERIMENT PIPELINE                   ITEMS 16-17 DONE December 1, 2026
 ----------------------------
+    Done: items 16-17; item 18's script and item 19's study files are
+    written, waiting on Rivanna. The smoke study ran serially (17 min) and
+    with --workers 2 (9 min); the 8 summary rows were identical apart from
+    runtime_s. analysis.py was checked by hand on the smoke summaries
+    (intervals, paired differences, difference-in-differences, the
+    backlog column, NaN handling, replications_needed).
+    Decisions: summary rows carry task, variant, variant_overrides,
+    design_regime, transfer_regime, peak_offered_load_ratio and runtime_s
+    besides the spec's identifiers; experiment.py refuses to run when
+    results/<name>/study.json differs from the study, and has
+    --skip-existing and --count; analysis adds the difference-in-differences
+    (holiday - regular) and standard_backlog_at_t_end, uses 95% intervals
+    with no multiple-comparison correction, and replications_needed takes
+    absolute half-width targets on paired differences; the sbatch script
+    takes the study path as an argument, with the array size from --count;
+    the pilot is its own study (pilot.json), because task numbers depend
+    on R. No new tests (CLAUDE.md caps the suite at six); the pipeline is
+    verified by the smoke run. Sensitivity studies wait for main results.
 
 16. studies/smoke.json, then venmo_sim/experiment.py. Run the smoke study end
     to end locally: first without workers, then with --workers 2.

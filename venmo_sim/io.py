@@ -34,7 +34,7 @@ STUDY_DEFAULTS = {
     "event_log": False,
     "check_invariants": False,
 }
-_TOP_LEVEL_CONFIG_KEYS = ("base_seed", "horizon_hours")
+TOP_LEVEL_CONFIG_KEYS = ("base_seed", "horizon_hours")
 
 
 def load_study(path):
@@ -70,7 +70,7 @@ def load_study(path):
     need(isinstance(study["overrides"], dict), "overrides must be an object")
     need(isinstance(study["variants"], list) and all(isinstance(v, dict) for v in study["variants"]),
          "variants must be a list of objects")
-    clash = set(_TOP_LEVEL_CONFIG_KEYS) & set(study["overrides"]).union(
+    clash = set(TOP_LEVEL_CONFIG_KEYS) & set(study["overrides"]).union(
         *(v for v in study["variants"] if isinstance(v, dict)))
     need(not clash, f"{sorted(clash)} belong at the top level of the study, not in overrides")
 
@@ -84,7 +84,7 @@ def load_study(path):
     if errors:
         raise ValueError(f"invalid study {path}: " + "; ".join(errors))
 
-    top = {k: study[k] for k in _TOP_LEVEL_CONFIG_KEYS}
+    top = {k: study[k] for k in TOP_LEVEL_CONFIG_KEYS}
     study["combinations"] = combos
     study["variants"] = [{**study["overrides"], **v, **top} for v in (study["variants"] or [{}])]
     for variant in study["variants"]:

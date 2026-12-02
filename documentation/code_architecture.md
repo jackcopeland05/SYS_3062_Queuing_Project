@@ -8,6 +8,8 @@ Phase 0 revision, 2026-12-01: the open decisions in Section 11 are resolved; A15
 
 Phase 4 revision, 2026-12-01: `metrics.py` and `io.py` are specified as built (Section 6); `config_hash` treats ints in float fields as floats; there is no `read_table`, so saved tables are for inspection only.
 
+Phase 5 revision, 2026-12-01: `experiment.py`, `analysis.py`, `slurm/main.sbatch` and the study files are specified as built (Sections 3, 4.2, 6, 8). analysis imports `experiment` for `ID_COLUMNS`.
+
 ---
 
 ## 1. Design decisions
@@ -15,7 +17,7 @@ Phase 4 revision, 2026-12-01: `metrics.py` and `io.py` are specified as built (S
 | Decision | Choice | Why |
 |---|---|---|
 | Simulation engine | **SimPy, one process per transfer** (Architecture #1 in `software_architecture_options.md`) | Simplest code: one function walks the diagram from arrival to exit. Speed is not a priority. This supersedes the earlier recommendation of the decomposed hybrid (#4). |
-| Data structure | **One `TransferTable`**: a set of named NumPy arrays with one row per transfer, in t0 order | A single structure persists from arrival generation to metrics. Each process reads and writes only its own row and holds no record object, which keeps memory around 5 GB per replication instead of about 9 GB. |
+| Data structure | **One `TransferTable`**: a set of named NumPy arrays with one row per transfer, in t0 order | A single structure persists from arrival generation to metrics. Each process reads and writes only its own row and holds no record object, which keeps memory low: a full-week replication peaked at 1.9 GB (Phase 3 checkpoint c, window/holiday). |
 | Randomness | **Every per-transfer random input is drawn at birth**, as arrays, before the simulation runs | Common random numbers (crn) hold by construction: transfer *k* gets the same draws in every combination (A33). |
 | Parameters | Defaults in `config.py`; **studies as `.json` files** listing only overrides | Each default sits next to its A-number; a study file says what to run, not what the model is. |
 | Tests | **3 test files, at most 2 tests each**, parametrized | Keeps the codebase small while still covering every item on the course's verification list. |
@@ -46,6 +48,7 @@ venmo_queuing/              (repository root; run every command from here)
 ├── documentation/      (specification, including test_conditions.md)
 ├── studies/
 │   ├── smoke.json
+│   ├── pilot.json
 │   ├── main.json
 │   └── sensitivity_<name>.json
 ├── slurm/
@@ -130,7 +133,7 @@ Layer 6:                        week ─► config, derived, rng, arrivals, mode
                                 metrics ─► table, config
 Layer 7:                        io ─► config, table
 Layer 8:                        experiment ─► config, io, week, metrics
-                                analysis ─► io
+Layer 9:                        analysis ─► config, io, experiment
 ```
 
 ### 4.3 Who writes which columns
@@ -234,31 +237,16 @@ A study is one experiment. It lists only what differs from the defaults in `conf
 }
 ```
 
-- **`smoke.json`:** a short horizon (e.g. 24 h), R = 2, `check_invariants: true`. It checks that the pipeline runs end to end after any change. Its results are never findings.
-- **`main.json`:** the four combinations × R replications at the defaults.
+- **`smoke.json`:** 24 h horizon, R = 2, all four combinations, `check_invariants: true`, `save_tables: true`. It checks that the pipeline runs end to end after any change. Its results are never findings. With no settlement in 24 h, `mean_ttf_standard` is NaN, which exercises the analysis's NaN handling.
+- **`pilot.json`:** the four combinations × 10 replications, full week. Its paired differences feed `analysis.replications_needed`.
+- **`main.json`:** the four combinations × R replications at the defaults, R chosen from the pilot. Same base_seed, so its replications 0–9 repeat the pilot's.
 - **`sensitivity_<name>.json`:** one file per sensitivity_run. `variants` lists override sets, e.g. `[{"q": 0.01}, {"q": 0.04}]`. Each variant is run as its own set of combinations with the same seeds.
 
 **Assumptions:** A32 (horizon), A33 (four combinations, R replications, base seed). Overrides may change any placeholder (Section 10).
 
 ### `slurm/main.sbatch`
 
-Submits a study as a Slurm job array: one array task per (combination, replication), 1 CPU, 8 GB memory, 30-minute limit.
-
-```bash
-#!/bin/bash
-#SBATCH --job-name=venmo_main
-#SBATCH --partition=standard
-#SBATCH --account=<your_allocation>
-#SBATCH --array=0-119%40
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=8G
-#SBATCH --time=00:30:00
-#SBATCH --output=logs/%x_%A_%a.out
-
-conda run -n venmo_sim python -m venmo_sim.experiment studies/main.json --task $SLURM_ARRAY_TASK_ID
-```
-
-The array size is (number of combinations × variants) × R − 1. Run `analysis.py` after every task has finished.
+Submits a study as a Slurm job array: one array task per (variant, combination, replication), 1 CPU. The study path is the script's argument, and the array range is given on the `sbatch` command line, from `experiment.py --count` (array = 0 … count − 1). Extra arguments (e.g. `--skip-existing`) pass through to `experiment.py`. It loads conda with `module load miniforge`; `logs/` must exist before submission and is gitignored. Memory and time limits are set from the Phase 3 checkpoint c measurement (Section 8). Run `analysis.py` after every task has finished.
 
 **Assumptions:** none.
 
@@ -532,15 +520,17 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 **Purpose.** The command-line entry point that runs a study.
 
 **Behavior.**
-- **Task enumeration.** Combinations are ordered (window, regular), (no_window, regular), (window, holiday), (no_window, holiday), then repeated for each variant. Task number = combination_index × R + rep.
-- **`run_task(study, task)`:**
+- **Task enumeration.** Combinations are ordered (window, regular), (no_window, regular), (window, holiday), (no_window, holiday), then repeated for each variant. Task number = combination_index × R + rep (`task_spec`). Because the numbering depends on R, a study's R is never changed in place: the pilot is its own study (`studies/pilot.json`).
+- **`run_task(study, task, root=None)`:**
   1. builds the Config;
   2. calls `week.simulate`;
   3. calls `metrics.compute`;
-  4. adds identifiers (study, variant, combination, rep, seed, c_m, config hash);
+  4. adds the identifiers `ID_COLUMNS`: task, study, variant (index), variant_overrides (JSON of the variant's own keys, beyond the study-wide overrides), design_regime, transfer_regime, rep, base_seed, c_m, peak_offered_load_ratio (A17), config_hash, runtime_s (wall time of simulate + metrics);
   5. calls `io.write_summary`, and saves the table or event log if the study asks for them.
+- **Stale-results guard.** Before running, `check_results_folder` stops if `results/<name>/study.json` exists and differs from the normalized study (delete the folder or rename the study). Each task overwrites its own summary.
 - **`python -m venmo_sim.experiment studies/main.json --task N`** runs one task, as on Slurm.
-- **Without `--task`**, it runs every task locally, optionally in parallel with `--workers K` through `multiprocessing`. Each worker needs about 5 GB, so use K ≤ 2 on a 16 GB machine.
+- **Without `--task`**, it runs every task locally, optionally in parallel with `--workers K` through a `multiprocessing` Pool with `maxtasksperchild=1`, so each worker returns its memory after one replication. Each worker peaks at about 1.9 GB (checkpoint c), so memory allows K ≈ 4 on a 16 GB machine; CPU cores are the real limit. It prints one line per finished task; a failed task's traceback is printed, the rest keep running, and the command exits non-zero with the list of failed tasks.
+- **`--skip-existing`** skips tasks whose summary file exists (to fill in failed Slurm tasks). **`--count`** prints the number of tasks (for the sbatch array size).
 - **The entry code sits under `if __name__ == "__main__":`.** This is required on Windows, where each worker re-imports the module.
 
 **Interacts with:** calls `io`, `config`, `week` and `metrics`.
@@ -552,12 +542,13 @@ Cost and revenue count completed transfers only, and the cancelled group books n
 **Purpose.** Turns summary rows into reported results once every task has finished.
 
 **Functions.**
-- `confidence_intervals(df)`: for each metric and combination, Ȳ ± t_{R−1, 0.975} · S / √R across replications.
-- `paired_differences(df)`: D_r = Y_r(window) − Y_r(no_window) for each replication r within each transfer_regime, with the same interval applied to D̄. Pairing by replication is what turns crn into narrower intervals. c_m is the same in every combination (A17), so comparisons across transfer_regimes reflect demand and the calendar only.
-- `replications_needed(pilot_df, target_half_width)`: R ≈ ⌈R₀ (h₀ / h)²⌉ from a pilot run of about 10 replications.
-- `main(study)`: writes the tables and figures to `results/<study>/analysis/`.
+- `add_derived_metrics(df)`: adds `standard_backlog_at_t_end` = in_system_standard + in_window_at_t_end, the quantity research_questions Q1(vii) says to compare across design_regimes.
+- `confidence_intervals(df)`: for each metric and combination, Ȳ ± t_{n−1, 0.975} · S / √n across replications. Every interval is 95%, with no multiple-comparison correction. Replications where a metric is NaN are left out, and n is reported.
+- `paired_differences(df)`: D_r = Y_r(window) − Y_r(no_window) for each replication r within each transfer_regime, with the same interval applied to D̄, plus the difference-in-differences D_r(holiday) − D_r(regular) (`transfer_regime = holiday_minus_regular`), which answers "regular compared with holiday". A replication counts only where both sides are defined. Pairing by replication is what turns crn into narrower intervals. c_m is the same in every combination (A17), so comparisons across transfer_regimes reflect demand and the calendar only.
+- `replications_needed(pilot_df, targets)`: `targets` maps metrics to absolute half-widths of their paired differences. For each target and transfer_regime it returns the smallest R with t_{R−1} · S / √R ≤ h, S from the pilot (≈ ⌈R₀ (h₀ / h)²⌉). main.json's R is the maximum.
+- `main`: `python -m venmo_sim.analysis studies/<name>.json [--target metric=half_width ...]` writes `confidence_intervals.csv`, `paired_differences.csv` and `q1_/q2_paired_differences_v<variant>.png` to `results/<study>/analysis/`, and prints `replications_needed` for any targets.
 
-**Interacts with:** reads results through `io`.
+**Interacts with:** reads results through `io`; imports `experiment.ID_COLUMNS` to tell identifiers from metrics.
 
 **Assumptions:** A33; A17 (one c_m for all combinations).
 
@@ -624,15 +615,20 @@ python -m venmo_sim.experiment studies\smoke.json
 python -m venmo_sim.experiment studies\main.json --workers 2
 python -m venmo_sim.analysis studies\main.json
 ```
-Requires 64-bit Python. Expect about 5 GB of memory and about 10 minutes per full-week replication.
+Requires 64-bit Python. Measured at Phase 3 checkpoint c (2026-12-01, one full week of window/holiday, the heaviest combination): about 18.5 minutes and a 1.9 GB peak working set on the laptop. The 24 h smoke study takes 17 minutes serially and 9 minutes with `--workers 2`.
 
-**On Slurm (Rivanna):**
+**On Slurm (Rivanna),** from the repository root:
 ```
-sbatch slurm/main.sbatch
-# after all array tasks finish:
-conda run -n venmo_sim python -m venmo_sim.analysis studies/main.json
+mkdir -p logs
+module load miniforge
+sbatch --array=0 slurm/main.sbatch studies/smoke.json        # one job first
+sbatch --array=1-7 slurm/main.sbatch studies/smoke.json      # then a small array
+N=$(conda run -n venmo_sim python -m venmo_sim.experiment studies/pilot.json --count)
+sbatch --array=0-$((N-1))%40 slurm/main.sbatch studies/pilot.json
+# after all array tasks finish (add --skip-existing to resubmit only failed tasks):
+conda run -n venmo_sim python -m venmo_sim.analysis studies/pilot.json --target <metric>=<half_width>
 ```
-Submit `smoke.json` as a single job first, to confirm the environment and output paths.
+Submit `smoke.json` as a single job first, to confirm the environment and output paths. Set R in `main.json` to the printed maximum, then submit it the same way.
 
 ---
 

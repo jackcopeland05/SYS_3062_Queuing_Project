@@ -1,0 +1,12 @@
+{
+  "name": "smoke",
+  "base_seed": 20261130,
+  "replications": 2,
+  "combinations": "all",
+  "overrides": {},
+  "variants": [],
+  "horizon_hours": 24,
+  "save_tables": true,
+  "event_log": false,
+  "check_invariants": true
+}

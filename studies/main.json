@@ -1,0 +1,12 @@
+{
+  "name": "main",
+  "base_seed": 20261130,
+  "replications": 10,
+  "combinations": "all",
+  "overrides": {},
+  "variants": [],
+  "horizon_hours": 168,
+  "save_tables": false,
+  "event_log": false,
+  "check_invariants": false
+}

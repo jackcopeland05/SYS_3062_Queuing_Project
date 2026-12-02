@@ -17,7 +17,7 @@ This document states, in prose, the six verification tests that the code must pa
 
 **Target:** `python -m pytest` finishes in **20 minutes or less** on the development laptop (Windows, one process, 16 GB). Full-week production runs are for Slurm. The tests never run a full week at full volume, except the trace, which has only nine transfers.
 
-**How it is met.** Every model run in the tests uses a **6-hour horizon** (Friday 17:00 to 23:00) at full arrival volume. The benchmark's horizon is set by review_mean, as described below. The estimates assume the throughput in `code_architecture.md` Section 8: about 10 minutes per full-week replication, i.e. about 3.6 s per simulated hour. The budget assumes the laptop may be up to 3 times slower than that.
+**How it is met.** Every model run in the tests uses a **6-hour horizon** (Friday 17:00 to 23:00) at full arrival volume. The benchmark's horizon is set by review_mean, as described below. The estimates assume the throughput in `code_architecture.md` Section 8: about 10 minutes per full-week replication, i.e. about 3.6 s per simulated hour. The budget assumes the laptop may be up to 3 times slower than that. Measured at Phase 3 checkpoint c (run in Phase 5): about 18.5 minutes for a full week of window/holiday (about 6.6 s per simulated hour), and the whole suite took 10.5 minutes, within budget.
 
 | Test | Model runs | Simulated hours | Estimate | Budget |
 |---|---|---|---|---|
