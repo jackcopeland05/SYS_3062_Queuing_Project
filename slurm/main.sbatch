@@ -7,7 +7,7 @@
 # Resubmit only missing tasks by adding --skip-existing after the study path.
 #SBATCH --job-name=venmo
 #SBATCH --partition=standard
-#SBATCH --account=<your_allocation>
+#SBATCH --account=hsm_sie
 #SBATCH --cpus-per-task=1
 # Limits from Phase 3 checkpoint c (one full week, window/holiday): peak 1.9 GB, 18.5 min on the laptop.
 #SBATCH --mem=4G
