@@ -1,7 +1,7 @@
 {
   "name": "main",
   "base_seed": 20261130,
-  "replications": 10,
+  "replications": 50,
   "combinations": "all",
   "overrides": {},
   "variants": [],
