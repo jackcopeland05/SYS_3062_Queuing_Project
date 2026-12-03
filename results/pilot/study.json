@@ -1,0 +1,34 @@
+{
+  "base_seed": 20261130,
+  "combinations": [
+    [
+      "window",
+      "regular"
+    ],
+    [
+      "no_window",
+      "regular"
+    ],
+    [
+      "window",
+      "holiday"
+    ],
+    [
+      "no_window",
+      "holiday"
+    ]
+  ],
+  "overrides": {},
+  "variants": [
+    {
+      "base_seed": 20261130,
+      "horizon_hours": 168
+    }
+  ],
+  "horizon_hours": 168,
+  "save_tables": false,
+  "event_log": false,
+  "check_invariants": false,
+  "name": "pilot",
+  "replications": 10
+}
