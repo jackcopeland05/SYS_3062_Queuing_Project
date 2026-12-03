@@ -35,8 +35,8 @@ Spread, metrics (v) and (vi), measures variation across transfers within one rep
 | i | Number of cancels | Size of the cancelled group |
 | ii | Number of upgrades | Number of standard_arrivals upgraded to instant |
 | iii | Standard cost | Completed standard-group transfers x $0.0035 (A31) |
-| iv | Instant cost | Completed instant-group transfers x $0.20 (A29) |
-| v | Instant revenue | Completed instant-group transfers x $5.00 (A36) |
+| iv | Instant cost | Completed instant-group transfers x $0.25 (A29) |
+| v | Instant revenue | Completed instant-group transfers x $4.00 (A36) |
 | vi | Instant profit | (v) − (iv) |
 
 Cost and revenue are booked_at_completion. The cancelled group books neither.

@@ -262,10 +262,10 @@ Submits a study as a Slurm job array: one array task per (variant, combination, 
   - **Arrivals:** `lam_standard`, `lam_instant` (base rate per hour), `hour_of_day_factor[24]`, `day_of_week_factor[7]` (A02; a 7-tuple in Mon..Sun order), `m_H` (A02), `holiday_day_index = 3` (A22, A32). The factors are used as given, not normalized.
   - **Window:** `window_length = 1.0` (A06), `base_cancel_share = 0.02`, `base_upgrade_share = 0.03` (A09), `k_U` (A34).
   - **Review:** `screen_mean` (A13), `q` (A14), `review_mean` (A15; exponential, so no CV), `offered_load_ratio = 1.0` (A17; applied to the regular transfer_regime's peak_hour in every combination).
-  - **instant_push:** `push_shift = 5 s`, `push_mu = ln(115 s)`, `push_sigma = 1.18` (A27).
+  - **instant_push:** `push_shift = 5 s`, `push_mu = ln(55 s)`, `push_sigma = 1.50` (A27).
   - **ach_gate and settlement:** `release_clock_times` (A20), `receipt_day_start = 3.0`, `settlement_clock = 8.5` (A21).
   - **Posting:** `posting_mean`, `posting_cv` (A24).
-  - **Economics:** `instant_cost = 0.20` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 5.00` (A30, A36).
+  - **Economics:** `instant_cost = 0.25` (A29), `standard_cost = 0.0035` (A31), `instant_revenue = 4.00` (A30, A36).
 - Module constants for calendar facts (`HOURS_PER_WEEK`, `START_WEEKDAY`, …) and regime names (`WINDOW`, `NO_WINDOW`, `REGULAR`, `HOLIDAY`).
 - `build_combination(design_regime, transfer_regime, overrides) -> Config`: rejects unknown override keys, converts lists to tuples, accepts `day_of_week_factor` as a `{"Mon": …}` dict, and always calls `validate`.
 - `config_hash(cfg) -> str`: SHA-256 of the config's fields serialized as sorted JSON (standard library only). Float fields are hashed as floats and tuple fields as float lists, so `168` and `168.0` give the same hash (Phase 4; the `horizon_hours` default is `168.0`). It is stored with every result so any number can be traced to its exact inputs. Moved here from `io.py` in Phase 3 so `week.RunInfo` can hold it without importing a higher layer.
@@ -484,8 +484,8 @@ The automated_screen has no resource because it never queues (A13). instant_push
 | `n_cancels(table)` | count of `group == CANCELLED` | Q2(i) |
 | `n_upgrades(table)` | count of `window_outcome == UPGRADE` | Q2(ii) |
 | `standard_cost(table, cfg)` | completed standard-group rows × $0.0035 | Q2(iii); A31 |
-| `instant_cost(table, cfg)` | completed instant-group rows × $0.20 | Q2(iv); A29 |
-| `instant_revenue(table, cfg)` | completed instant-group rows × $5.00 | Q2(v); A30, A36 |
+| `instant_cost(table, cfg)` | completed instant-group rows × $0.25 | Q2(iv); A29 |
+| `instant_revenue(table, cfg)` | completed instant-group rows × $4.00 | Q2(v); A30, A36 |
 | `instant_profit(table, cfg)` | revenue − instant cost | Q2(vi) |
 | `utilization(table, c_m, t_end)` | total reviewer-busy time (intervals `[t_mr_start, min(t_approved, t_end))`) ÷ (c_m × t_end) | supporting (course Step 5) |
 | `queue_length_series(table, t_end) -> (times, n_instant_queue, n_standard_queue)` | queue lengths as a step function: each flagged transfer is queued over `[t_screen_end, t_mr_start)`, closed at t_end if still waiting; lengths hold from `times[k]` to `times[k+1]`, `times[0] = 0`; the queue is chosen by `group` (an upgrade is in instant_queue) | supporting (course Step 5; Little's law test) |
@@ -668,14 +668,14 @@ Every assumption and the place it takes effect. "No code" means the assumption r
 | A26 | instant_push is a pure_delay | `model.transfer` (timeout, no resource) |
 | A27 | Shifted lognormal push time | `arrivals.generate` (`push_time`); `config` push parameters |
 | A28 | instant_push always succeeds | No code |
-| A29 | $0.20 per instant-group transfer | `metrics.instant_cost`; `config.instant_cost` |
+| A29 | $0.25 per instant-group transfer | `metrics.instant_cost`; `config.instant_cost` |
 | A30 | One average fee | `metrics.instant_revenue` |
 | A31 | $0.0035 per standard-group transfer | `metrics.standard_cost`; `config.standard_cost` |
 | A32 | One-week terminating run from empty | `config.horizon_hours`; `week.run_model` (`until = t_end`); `week.status_at`; `metrics` (completed only) |
 | A33 | Four combinations with crn | `rng.make_streams`; `arrivals.generate` (draw at birth); `experiment` (task enumeration); `analysis.paired_differences` |
 | A34 | Upgrade multiplier by hour_of_week | `derived.upgrade_multiplier`; `derived.decision_rates` |
 | A35 | the_holiday treated as a weekend day | `calendar.rate_table` (Sunday factor); `derived.upgrade_multiplier` (Sunday row) |
-| A36 | $5.00 revenue per instant-group transfer | `metrics.instant_revenue`, `metrics.instant_profit`; `config.instant_revenue` |
+| A36 | $4.00 revenue per instant-group transfer | `metrics.instant_revenue`, `metrics.instant_profit`; `config.instant_revenue` |
 
 ---
 
@@ -695,7 +695,7 @@ These inputs have evidence_basis Unknown, or a form the assumptions leave open. 
 | release_clock_times | `config` | A20; FedACH deadlines are the candidates |
 | Posting delay distribution, mean and CV | `config`, `arrivals` | A24 says "short random"; default lognormal |
 | Push median and 99th percentile | `config` | A27 |
-| Average fee | `config` | A30, A36 ($5.00) |
+| Average fee | `config` | A30, A36 ($4.00) |
 
 ---
 

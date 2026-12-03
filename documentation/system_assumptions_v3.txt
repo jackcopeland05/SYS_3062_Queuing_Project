@@ -5,6 +5,9 @@ Phase 0 revision, December 1, 2026: A15 (exponential review times), A17
 (one c_m for both transfer_regimes, offered_load_ratio 1.0), A33.
 Phase 1 revision, December 1, 2026: A02/A35 wording (factors not
 normalized).
+Baseline revision, December 3, 2026: researched default values in A13
+(peak screening load), A27 (instant_push), A29 (instant cost) and A36
+(revenue).
 
 evidence_basis for each assumption:
   Documented     stated in an official source
@@ -172,15 +175,16 @@ A12  Everything is reviewed, after the window
 A13  review has two stages; the automated_screen never queues
      The automated_screen (100 parallel servers, about 1 second each)
      checks every transfer; a fraction q is flagged for manual_review. At
-     utilization of about 0.1-0.2, the chance that a transfer waits for a
-     screening server is negligible, so the automated_screen is modeled as
-     a pure_delay. Venmo's internal process is not public.
+     peak-hour utilization of about 0.32 (regular) to 0.40 (holiday), the
+     chance that a transfer waits for a screening server is negligible, so
+     the automated_screen is modeled as a pure_delay. Venmo's internal
+     process is not public.
      Justification (Erlang C, M/M/c with c = 100): with offered_load
      a = lambda x s (mean number of busy servers), the probability that an
      arriving transfer must wait is
-       a = 15 (rho = 0.15): about 1.6e-47
        a = 20 (rho = 0.20): about 3.5e-37
-       a = 30 (rho = 0.30): about 7.4e-24
+       a = 32 (rho = 0.32): about 1.2e-21  (regular peak_hour)
+       a = 40 (rho = 0.40): about 2.2e-15  (holiday peak_hour)
        a = 50 (rho = 0.50): about 3.3e-10
      Over a simulated_week of about 10^7 transfers, the expected number
      that ever wait is effectively zero. A priority rule only decides which
@@ -311,8 +315,8 @@ A26  No waiting for the card network
 A27  instant_push finishes within 30 minutes 99% of the time
      instant_push time follows a shifted lognormal distribution matching
      Venmo's wording, "typically within 30 minutes": shift 5 s, median
-     2 min, and a 99th percentile of 30 min (mu = ln 115 s, about 4.745;
-     sigma about 1.18; mean about 3.9 min). The median and the 99% level
+     60 s, and a 99th percentile of 30 min (mu = ln 55 s, about 4.007;
+     sigma 1.50; mean about 2.9 min). The median and the 99% level
      are placeholders.
      Basis: Documented (30-minute wording); Unknown (shape)
 
@@ -328,9 +332,10 @@ ECONOMICS OF TRANSFERS
 cost and revenue are booked_at_completion: a transfer counts only if it
 is completed (t_final <= t_end, A32). The cancelled group books neither.
 
-A29  instant-group transfers cost Venmo a flat $0.20 each
-     Covers card-network, issuer, and sponsor fees at PayPal's scale,
-     regardless of amount. Excludes fraud and return losses.
+A29  instant-group transfers cost Venmo a flat $0.25 each
+     Covers card-network (Visa Direct), issuer, and sponsor fees at
+     PayPal's scale, regardless of amount. Excludes fraud and return
+     losses.
      Basis: Industry
 
 A30  One average fee per instant-group transfer
@@ -343,7 +348,7 @@ A31  standard-group transfers cost $0.0035 each
      held balances are not modeled.
      Basis: Documented
 
-A36  Each instant-group transfer generates $5.00 of revenue
+A36  Each instant-group transfer generates $4.00 of revenue
      This is the assumed average fee (A30) that users pay to expedite
      their transfer, the same for native_instant transfers and upgrades.
      profit per instant-group transfer is this revenue minus the A29 cost.

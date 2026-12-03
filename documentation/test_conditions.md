@@ -113,7 +113,7 @@ This document states, in prose, the six verification tests that the code must pa
 
 **Inputs.**
 - regular transfer_regime, no_window, q = 1, every hour-of-day and day-of-week factor set to 1. The arrival rate is then constant at λ = lam_standard + lam_instant, at full default volume.
-- `m_H` = 1.0 (added in Phase 3, 2026-12-01). `staffing` also checks the holiday transfer_regime's weekly mean load against c_m. With flat factors and the default m_H = 1.3, that mean is about 1.098 a, which exceeds c_m ≈ a + √a, so the configuration would be rejected before the run. m_H has no effect on this regular-regime run itself; `validate` requires m_H > 1 only in the holiday transfer_regime.
+- `m_H` = 1.0 (added in Phase 3, 2026-12-01). `staffing` also checks the holiday transfer_regime's weekly mean load against c_m. With flat factors and the default m_H = 1.25, that mean is about 1.082 a, which exceeds c_m ≈ a + √a, so the configuration would be rejected before the run. m_H has no effect on this regular-regime run itself; `validate` requires m_H > 1 only in the holiday transfer_regime.
 - `screen_mean` = 1e-6 h, so arrivals to manual_review are still Poisson.
 - Offered load a = λ · review_mean. `offered_load_ratio` is set to a / (a + √a). This gives c_m ≈ a + √a and a probability of waiting of about 0.2, so the test checks real queueing rather than an almost-empty queue. In this staffing regime the queue settles within a few review times, which keeps the run short.
 - Warm-up W = 10 × review_mean, measurement window M = 50 × review_mean, horizon W + M + 5 × review_mean = 65 × review_mean (≤ 6 h; see the runtime budget). The tail ensures every measured transfer has started review.
@@ -189,7 +189,7 @@ Expected metrics from the trace. Case 5d checks every value below against `metri
 - Q1(ii) mean instant time_to_funds = (0.6875 + 1.5625 + 0.1875) / 3 = 0.8125 h.
 - Q1(iii) mean manual_review_wait: instant (0 + 0.125) / 2 = 0.0625 h; standard 0.875 h.
 - Q1(iv) in_system: instant 0, standard 1. Q1(vii) in_window_at_t_end = 1.
-- Q2: cancels 1, upgrades 1, standard cost 3 × $0.0035 = $0.0105, instant cost 3 × $0.20 = $0.60, instant revenue 3 × $5.00 = $15.00, instant profit $14.40.
+- Q2: cancels 1, upgrades 1, standard cost 3 × $0.0035 = $0.0105, instant cost 3 × $0.20 = $0.60, instant revenue 3 × $5.00 = $15.00, instant profit $14.40. These use instant_cost = $0.20 and instant_revenue = $5.00, pinned as overrides in case 5d (not the defaults), so the hand-computed values do not change when the economics defaults do.
 - utilization: 1.5 reviewer-hours busy / (1 × 168) ≈ 0.00893.
 - Queues: row 1 waits in instant_queue over [1.375, 1.5) and row 0 in standard_queue over [1.125, 2.0), so the time-average lengths over [0, 168) are 0.125 / 168 and 0.875 / 168, and each queue's maximum is 1.
 - Supporting counts: 7 standard_arrivals, 2 native_instant; completed standard 3, completed instant 3; Q1(iii) counts instant 2, standard 1.

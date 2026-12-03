@@ -263,11 +263,11 @@ peak_hour
 ------------
 
 cost
-    Venmo's per-transfer expense: $0.20 per instant-group transfer and
+    Venmo's per-transfer expense: $0.25 per instant-group transfer and
     $0.0035 per standard-group transfer.
 
 revenue
-    $5.00 per completed instant-group transfer.
+    $4.00 per completed instant-group transfer.
 
 profit
     Instant revenue minus instant cost. Standard cost is not subtracted.

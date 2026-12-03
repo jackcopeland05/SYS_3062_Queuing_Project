@@ -1,7 +1,6 @@
 """Every model input, with its A-number (system_assumptions_v3.txt).
 
-Defaults are the most probable values from reports/Venmo cashout parameter
-estimates.md; "Unknown" tags have no public evidence. Times are hours; clock
+Defaults are the most probable values from research; "Unknown" tags have no public evidence. Times are hours; clock
 times are hours past midnight ET. Imports nothing from the project.
 """
 
