@@ -34,4 +34,4 @@ All of these files live in the `documentation/` folder, not the repository root.
 - When code and documents disagree, `documentation/system_assumptions_v3.txt` and `documentation/research_questions_and_metrics.md` win. Flag the conflict rather than guessing.
 - No new dependencies, frameworks, abstract base classes or plugin systems unless asked.
 - Never weaken or delete a verification test to make it pass; report the failure.
--  Functions descriptions should not be more than 50 words unless absolutely necessary.
+- Functions descriptions should not be more than 50 words unless absolutely necessary.

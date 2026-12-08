@@ -1,0 +1,181 @@
+VENMO CASH-OUT QUEUING MODEL: MODEL ASSUMPTIONS
+SYS 3062 Discrete Event Simulation, Queuing Lab Project
+
+
+DISTRIBUTIONAL MODELING ASSUMPTIONS
+-----------------------------------
+
+A01  Transfer arrivals follow a non-homogeneous Poisson process, with a
+     constant rate each hour. Specifically, the distribution modeling a
+     specific transfer type is of the following form:
+     lam_S(h) = 43,750/hr x hour-of-day factor x day-of-week factor (for
+     standard transfers) and lam_I(h) = 18,750/hr x hour-of-day factor x
+     day-of-week factor (for instant transfers).
+
+A02  The hour-of-day factors (0:00 - 23:00) used in modeling arrivals are
+     as follows:
+
+       0.50, 0.35, 0.25, 0.20, 0.20, 0.30,
+       0.50, 0.80, 1.05, 1.20, 1.30, 1.30,
+       1.40, 1.30, 1.30, 1.30, 1.40, 1.50,
+       1.55, 1.55, 1.50, 1.30, 1.15, 0.80
+
+A03  The day-of-week factors (Mon to Sun) used in modeling arrivals are
+     as follows:
+
+       1.05, 1.00, 1.00, 1.05, 1.20, 0.90, 0.80
+
+A04  Window decision time assumes, across an entire week, 2% of Standard
+     transfers cancel, and 3% of Standard transfers upgrade to Instant
+     (for the design regime including the decision window). However,
+     these percentages vary across hours. The decision to cancel or
+     upgrade is modeled as T = E/(alpha_h + u_h), where E ~ Exp(1) and a
+     user cancels/upgrades if T < 1. Given T < 1, the decision to cancel
+     vs. upgrade is modeled as follows:
+     Pr[cancel] = alpha_h/(alpha_h + u_h) and
+     Pr[upgrade] = u_h/(alpha_h + u_h).
+
+A05  The automated screen is modeled as an exponential RV adding delay
+     solely through servicing/reviewing (i.e., no queuing occurs). The
+     delay is modeled as Exp(1/3600) (i.e., an average 1s delay).
+
+A06  The flagging for manual review is Bernoulli, with the
+     Pr[flagged] = 2%. This is equal between transfer types.
+
+A07  Manual review servicing is modeled as Exp(0.0916667hr) (avg. of
+     5.5min of review). There are c_m = 214 manual reviewers, and the
+     queuing is FIFO within each transfer type, but with Instant
+     transfers always taking precedence over Standard ones. c_m = 214 is
+     used as it is the number of manual review servers that precisely
+     meet the regular peak demand during initial pilots of the code.
+
+A08  Instant push times are modeled as a shifted lognormal distribution:
+     5s + Lognormal(mu = ln(55s), sigma = 1.50). This gives a mean of
+     about 3min, a median of 60s, and 99% processed by 30min.
+
+A09  The posting delay after an ACH push is modeled as
+     Lognormal(mu = -0.24735, sigma = 0.70355), in hours, so the mean is
+     1hr and the standard deviation is 48 minutes.
+
+
+ARRIVALS
+--------
+
+A10  A transfer's original class does not depend on wait (i.e., busier
+     transfer regimes do not imply different standard/instant utilization
+     from users).
+
+A11  Dollar amounts in each transfer are not modeled.
+
+A12  No abandonment besides cancellation in the 1hr window.
+
+
+USER BEHAVIOR (WINDOW)
+----------------------
+
+A13  The window only applies to standard arrivals, lasts for 1hr, and is
+     only present in the window design regime.
+
+A14  Upgrade/cancel decision rates are constant over each transfer's 1hr
+     window period.
+
+A15  Upgrade/cancel decisions are independent of system state.
+
+A16  On average, 2% cancel and 3% upgrade by 1hr.
+
+A17  Upgrades take effect immediately.
+
+A18  Upgrades are more likely when the next banking day is far away (that
+     is, users are more likely to use instant transfers if it is Friday
+     evening or early in the weekend).
+
+A19  User behavior on a holiday is equivalent to that of a weekend (i.e.,
+     (hour, day) parameter selection for the holiday is the same as a
+     weekend day).
+
+
+TRANSFER REVIEWS
+----------------
+
+A20  Everything is reviewed (for standard transfers, this happens
+     post-decision window).
+
+A21  There are two kinds of review: (1) automated and (2) manual.
+     Automated applies a 1s delay to every transfer that goes through it,
+     and it never queues. Manual review is applied to a small q = 2% that
+     are flagged.
+
+A22  2% of transfers within each class are flagged (not 2% of all
+     transfers).
+
+A23  Manual review times are independent and exponential.
+
+A24  Instant transfers enter the manual review first before standard
+     ones; both classes have a FIFO queue discipline.
+
+A25  Staffing is constant and the same in both transfer regimes
+     (c_m = 214).
+
+A26  Every manually reviewed transfer gets approved.
+
+A27  Manual review queues have no size limit.
+
+
+ACH GATE PROCESSING
+-------------------
+
+A28  Standard transfers only get sent by Fed ACH.
+
+A29  All standard transfers occur via a next-day ACH (i.e., approved
+     standard transfers wait for the daily ACH release at 8:00 PM, and
+     each release is sent to the receiving bank at 8:30 AM on the next
+     banking day; a transfer approved Monday at 10:00 AM settles Tuesday
+     at 8:30 AM, and one approved Monday at 9:00 PM settles Wednesday at
+     8:30 AM). No release occurs on the holiday.
+
+A30  Weekends and holidays have no settlement.
+
+A31  Fed ACH releases have no size limit.
+
+A32  A short, random delay follows standard transfers being sent to the
+     receiving banks (to model the receiving banks' own internal review).
+     This is the lognormal delay named in A09.
+
+A33  No ACH returns occur, and all standard transfers succeed.
+
+
+INSTANT PUSH PROCESSING
+-----------------------
+
+A34  There is a pure delay associated with instant transfers
+     post-approval. This is A08.
+
+A35  Instant push transfers always succeed and are never returned.
+
+
+ECONOMICS OF TRANSFERS
+----------------------
+
+A36  Instant transfers cost Venmo $0.25 (and it is the single, flat rate
+     that is used). This is a flat, constant fee applied to all instant
+     transfers.
+
+A37  Standard transfers cost Venmo $0.0035 each. This is a flat, constant
+     fee applied to all standard transfers.
+
+A38  Each instant transfer generates $4.00 of revenue for Venmo.
+
+
+EXPERIMENT DESIGN
+-----------------
+
+A39  Each experiment run is for exactly 1 week, starting "empty" on a
+     Friday at 5:00 PM and then terminating exactly one week later.
+
+A40  Across replications for all four factor combinations (i.e., design
+     regime and transfer regime pairings), common random numbers are
+     used. (More on this in the Implementation Section)
+
+A41  Transfers still in the system being processed are not included in
+     the analysis for various metrics. (More on this in the Results and
+     Discussion Section).
