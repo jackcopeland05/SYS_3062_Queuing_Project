@@ -14,12 +14,12 @@ This README covers how to run the code. The model itself is specified in `docume
 
 | File | Contents |
 |---|---|
-| [`system_assumptions_v3.txt`](documentation/system_assumptions_v3.txt) | The conceptual model: assumptions A01–A36. |
+| [`model_assumptions.txt`](documentation/model_assumptions.txt) | The conceptual model: assumptions A01–A41. |
 | [`research_questions_and_metrics.md`](documentation/research_questions_and_metrics.md) | The research question and the exact definition of each metric. |
 | [`jargon.txt`](documentation/jargon.txt) | The project vocabulary. Code and documents use these names. |
 | [`code_architecture.md`](documentation/code_architecture.md) | The full code specification: every file and function, and the TransferTable schema. |
 | [`test_conditions.md`](documentation/test_conditions.md) | The six verification tests, with expected values and tolerances. |
-| [`venmo_queuing_diagram.png`](documentation/venmo_queuing_diagram.png) | The routing network the model follows. |
+| [`venmo_queuing_diagram_simple.png`](documentation/venmo_queuing_diagram_simple.png) | The routing network the model follows. |
 
 ## Repository layout
 
